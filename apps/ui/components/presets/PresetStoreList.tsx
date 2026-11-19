@@ -1,5 +1,6 @@
 'use client'
 
+import type { LibrarySkillListEntry } from '@/app/api/_actions/library-skill.actions'
 import type { PresetStoreView } from '@/app/api/_actions/preset.actions'
 import type { CoworkerPresetView, TeamPresetView } from '@/app/api/_services/preset.service'
 import { AddButton, EmptyPitch, Group } from '@/components/connections/AiProvidersPanel'
@@ -8,16 +9,20 @@ import { Input } from '@/components/ui/input'
 import { PanelScroller } from '@/components/ui/panel-list'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SearchIcon } from '@/lib/icons'
-import { hasArea, PRESET_AREAS, tagTone, type PresetArea } from '@/lib/presets/areas'
-import { Badge } from '@rerun/ui/primitives'
+import { hasArea, PRESET_AREAS, type PresetArea } from '@/lib/presets/areas'
 import { useMemo, useState } from 'react'
 
+import { LibrarySkillsSection } from './library/LibrarySkillsSection'
+import { matchesLibrarySkill } from './library/library-skill-filter'
 import { presetGlyph } from './preset-icons'
+import { AreaChip, SectionTitle, StoreActionCard, StoreCard, TagRow } from './store-parts'
 
 // The store's front page: a search, the area filters, then cards — teams first because they are
-// the reason the store exists, then every coworker. Built to be browsed at a hundred cards: the
-// grid scrolls, the search is how you move.
-type StoreKind = 'all' | 'teams' | 'coworkers'
+// the reason the store exists, then every coworker, then the company's skills. Built to be browsed
+// at a hundred cards: the grid scrolls, the search is how you move.
+type StoreKind = 'all' | 'teams' | 'coworkers' | 'skills'
+
+export type StoreLibrary = { skills: LibrarySkillListEntry[]; isAdmin: boolean }
 
 export function PresetStoreList({
     store,
@@ -26,6 +31,10 @@ export function PresetStoreList({
     onEditTeam,
     onNewTeam,
     onNewCoworker,
+    library,
+    onOpenSkill,
+    onNewSkill,
+    onBuildCoworker,
 }: {
     store: PresetStoreView | null
     onOpenPreset: (presetId: string) => void
@@ -33,22 +42,41 @@ export function PresetStoreList({
     onEditTeam: (teamId: string | null) => void
     onNewTeam: () => void
     onNewCoworker: () => void
+    library: StoreLibrary | null
+    onOpenSkill: (skillId: string) => void
+    onNewSkill?: () => void
+    onBuildCoworker?: () => void
 }) {
     const [query, setQuery] = useState('')
     const [kind, setKind] = useState<StoreKind>('all')
     const [area, setArea] = useState<PresetArea | null>(null)
 
     const needle = query.trim().toLowerCase()
-    const teams = useMemo(() => (store?.teams ?? []).filter(team => kind !== 'coworkers' && matchesTeam(team, store?.presets ?? [], needle, area)), [store, kind, needle, area])
-    const presets = useMemo(() => (store?.presets ?? []).filter(preset => kind !== 'teams' && matchesPreset(preset, needle, area)), [store, kind, needle, area])
+    const showTeams = kind === 'all' || kind === 'teams'
+    const showCoworkers = kind === 'all' || kind === 'coworkers'
+    const showSkills = kind === 'all' || kind === 'skills'
+    const teams = useMemo(() => (store?.teams ?? []).filter(team => showTeams && matchesTeam(team, store?.presets ?? [], needle, area)), [store, showTeams, needle, area])
+    const presets = useMemo(() => (store?.presets ?? []).filter(preset => showCoworkers && matchesPreset(preset, needle, area)), [store, showCoworkers, needle, area])
+    const skills = useMemo(() => (library?.skills ?? []).filter(skill => showSkills && matchesLibrarySkill(skill, needle, area)), [library, showSkills, needle, area])
+    const pendingSyncs = useMemo(() => (library?.skills ?? []).reduce((sum, skill) => sum + skill.pending, 0), [library])
+    const canNewSkill = Boolean(library?.isAdmin && onNewSkill)
 
     if (!store) return <StoreSkeleton />
 
-    if (store.presets.length === 0 && store.teams.length === 0) {
+    if (store.presets.length === 0 && store.teams.length === 0 && (library?.skills.length ?? 0) === 0) {
         return (
             <PanelScroller className="flex flex-col gap-6 p-4">
                 <Group title="Coworkers">
-                    <EmptyPitch text="The store is empty. Save a live coworker as a preset: its soul, skills and routines become a definition you can hire again." actions={<AddButton label="New coworker" onClick={onNewCoworker} />} />
+                    <EmptyPitch
+                        text="The store is empty. Save a live coworker as a preset: its soul, skills and routines become a definition you can hire again."
+                        actions={
+                            <div className="flex flex-wrap items-center gap-2">
+                                <AddButton label="New coworker" onClick={onNewCoworker} />
+                                {onBuildCoworker && <AddButton label="Build from scratch" onClick={onBuildCoworker} />}
+                                {canNewSkill && <AddButton label="New skill" onClick={onNewSkill} />}
+                            </div>
+                        }
+                    />
                 </Group>
                 <p className="text-xs text-muted-foreground">A preset stores the definition, never credentials and never memory: every hire starts fresh, wired the same way.</p>
             </PanelScroller>
@@ -63,10 +91,10 @@ export function PresetStoreList({
                 <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-48 flex-1">
                         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                        <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name, role, tag or what it does…" className="h-8 pl-8 text-xs" aria-label="Search the store" />
+                        <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search teams, coworkers, skills…" className="h-8 pl-8 text-xs" aria-label="Search the store" />
                     </div>
                     <div className="flex rounded-md bg-muted p-0.5">
-                        {(['all', 'teams', 'coworkers'] as const).map(option => (
+                        {(library ? (['all', 'teams', 'coworkers', 'skills'] as const) : (['all', 'teams', 'coworkers'] as const)).map(option => (
                             <button
                                 key={option}
                                 type="button"
@@ -88,24 +116,31 @@ export function PresetStoreList({
             </div>
 
             <PanelScroller className="flex flex-col gap-5 p-4">
-                {teams.length === 0 && presets.length === 0 ? (
+                {teams.length === 0 && presets.length === 0 && skills.length === 0 ? (
                     <div className="flex flex-col items-center gap-3 py-16 text-center">
                         <p className="text-sm text-muted-foreground">Nothing matches{needle ? ` “${query.trim()}”` : ''}{area ? ` in ${area}` : ''}.</p>
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                                setQuery('')
-                                setArea(null)
-                                setKind('all')
-                            }}
-                        >
-                            Clear the search
-                        </Button>
+                        <div className="flex flex-wrap justify-center gap-2">
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    setQuery('')
+                                    setArea(null)
+                                    setKind('all')
+                                }}
+                            >
+                                Clear the search
+                            </Button>
+                            {showCoworkers && onBuildCoworker && (
+                                <Button size="sm" variant="outline" onClick={onBuildCoworker}>
+                                    Build from scratch
+                                </Button>
+                            )}
+                        </div>
                     </div>
                 ) : (
                     <>
-                        {(teams.length > 0 || (!filtering && kind !== 'coworkers')) && (
+                        {(teams.length > 0 || (!filtering && showTeams)) && (
                             <section className="flex flex-col gap-2">
                                 <header className="flex items-center gap-2">
                                     <SectionTitle label="Teams" count={teams.length} />
@@ -126,18 +161,23 @@ export function PresetStoreList({
                             </section>
                         )}
 
-                        {presets.length > 0 && (
+                        {(presets.length > 0 || (showCoworkers && onBuildCoworker)) && (
                             <section className="flex flex-col gap-2">
                                 <header className="flex items-center gap-2">
                                     <SectionTitle label="Coworkers" count={presets.length} />
                                     <AddButton label="New coworker" onClick={onNewCoworker} />
                                 </header>
                                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                                    {onBuildCoworker && <StoreActionCard title="Build from scratch" description="Name a role, pick company skills, hire." onOpen={onBuildCoworker} highlighted />}
                                     {presets.map(preset => (
                                         <CoworkerCard key={preset.id} preset={preset} onOpen={() => onOpenPreset(preset.id)} />
                                     ))}
                                 </div>
                             </section>
+                        )}
+
+                        {library && (skills.length > 0 || (!filtering && showSkills && canNewSkill)) && (
+                            <LibrarySkillsSection skills={skills} pendingSyncs={pendingSyncs} isAdmin={library.isAdmin} onOpen={onOpenSkill} onNew={onNewSkill} />
                         )}
 
                         <p className="text-xs text-muted-foreground">A preset stores the definition, never credentials and never memory: every hire starts fresh, wired the same way.</p>
@@ -163,44 +203,13 @@ function matchesTeam(team: TeamPresetView, presets: CoworkerPresetView[], needle
     return [team.name, team.description, ...team.tags, ...members.flatMap(member => [member.name, member.role])].join(' ').toLowerCase().includes(needle)
 }
 
-function SectionTitle({ label, count }: { label: string; count: number }) {
-    return (
-        <span className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {label}
-            <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums normal-case">{count}</span>
-        </span>
-    )
-}
-
-function AreaChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
-    return (
-        <button type="button" aria-pressed={active} className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${active ? 'border-foreground bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'}`} onClick={onClick}>
-            {label}
-        </button>
-    )
-}
-
-function TagRow({ tags }: { tags: string[] }) {
-    if (tags.length === 0) return null
-    return (
-        <div className="flex flex-wrap gap-1">
-            {tags.slice(0, 4).map(tag => (
-                <Badge key={tag} size="xs" tone={tagTone(tag)}>
-                    {tag}
-                </Badge>
-            ))}
-            {tags.length > 4 && <span className="text-[10px] text-muted-foreground">+{tags.length - 4}</span>}
-        </div>
-    )
-}
-
 function CoworkerCard({ preset, onOpen }: { preset: CoworkerPresetView; onOpen: () => void }) {
     const skills = preset.summary.skills.length
     const routines = preset.summary.schedules.length
     const counts = [skills ? `${skills} skill${skills === 1 ? '' : 's'}` : null, routines ? `${routines} routine${routines === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
 
     return (
-        <div role="button" tabIndex={0} className="flex cursor-pointer flex-col gap-2 rounded-lg border bg-card p-3 transition-colors hover:border-foreground/25" onClick={onOpen} onKeyDown={event => event.key === 'Enter' && onOpen()}>
+        <StoreCard onOpen={onOpen}>
             <div className="flex items-center gap-2.5">
                 <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-lg">{presetGlyph(preset.icon)}</span>
                 <div className="min-w-0 flex-1">
@@ -223,7 +232,7 @@ function CoworkerCard({ preset, onOpen }: { preset: CoworkerPresetView; onOpen: 
                     Open
                 </Button>
             </div>
-        </div>
+        </StoreCard>
     )
 }
 
@@ -236,7 +245,7 @@ function TeamCard({ team, presets, onEdit, onHire }: { team: TeamPresetView; pre
     const tags = [...team.tags, ...memberAreas]
 
     return (
-        <div role="button" tabIndex={0} className="flex cursor-pointer flex-col gap-2 rounded-lg border bg-gradient-to-b from-muted/40 to-card p-3 transition-colors hover:border-foreground/25" onClick={onEdit} onKeyDown={event => event.key === 'Enter' && onEdit()}>
+        <StoreCard onOpen={onEdit} className="bg-gradient-to-b from-muted/40 to-card">
             <div className="flex items-center gap-2.5">
                 <TeamFacepile team={team} presets={presets} />
                 <div className="min-w-0 flex-1">
@@ -270,7 +279,7 @@ function TeamCard({ team, presets, onEdit, onHire }: { team: TeamPresetView; pre
                     Hire team
                 </Button>
             </div>
-        </div>
+        </StoreCard>
     )
 }
 

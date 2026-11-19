@@ -1,5 +1,6 @@
 'use client'
 
+import { listLibrarySkillsAction } from '@/app/api/_actions/library-skill.actions'
 import { getPresetStoreAction, type PresetStoreView } from '@/app/api/_actions/preset.actions'
 import { PanelDialogContent } from '@/components/dialogs/PanelDialogContent'
 import { Button } from '@/components/ui/button'
@@ -11,30 +12,41 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { PresetDetailPage } from './PresetDetailPage'
-import { PresetStoreList } from './PresetStoreList'
+import { PresetStoreList, type StoreLibrary } from './PresetStoreList'
 import { SaveCoworkerPage } from './SaveCoworkerPage'
 import { StartProjectPage } from './StartProjectPage'
 import { TeamPresetFormPage } from './TeamPresetFormPage'
 
 // The Coworkers Store: saved coworker definitions as cards, the teams made of them, and the two
 // ways out — one hire from a coworker's page, or a whole project from the wizard.
-type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' }
+type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string }
 
 export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const [page, setPage] = useState<Page>({ kind: 'list' })
     const [store, setStore] = useState<PresetStoreView | null>(null)
+    const [library, setLibrary] = useState<StoreLibrary | null>(null)
     const focus = useWorkspaceSettingsStore(s => s.focus)
     const clearFocus = useWorkspaceSettingsStore(s => s.clearFocus)
 
+    const loadLibrary = useCallback(async () => {
+        const result = await listLibrarySkillsAction().catch(() => null)
+        if (result?.ok) {
+            setLibrary({ skills: result.skills, isAdmin: result.isAdmin })
+            return
+        }
+        setLibrary(null)
+        toast.error(result ? result.error : 'The skill library did not load. Reload the page and try again.')
+    }, [])
+
     const load = useCallback(async () => {
-        const result = await getPresetStoreAction().catch(() => null)
+        const [result] = await Promise.all([getPresetStoreAction().catch(() => null), loadLibrary()])
         if (!result) {
             toast.error('The store did not load. Reload the page and try again.')
             return
         }
         if (result.ok) setStore(result.state)
         else toast.error(result.error)
-    }, [])
+    }, [loadLibrary])
 
     useEffect(() => {
         if (!open) return
@@ -80,7 +92,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                             <TeamPresetFormPage store={store} team={team} onBack={toList} reload={load} />
                         ) : page.kind === 'save-coworker' ? (
                             <SaveCoworkerPage store={store} onBack={toList} onCreated={presetId => setPage({ kind: 'detail', presetId })} reload={load} />
-                        ) : (
+                        ) : page.kind === 'skill' ? null : (
                             <PresetStoreList
                                 store={store}
                                 onOpenPreset={presetId => setPage({ kind: 'detail', presetId })}
@@ -88,6 +100,8 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                                 onEditTeam={teamId => setPage({ kind: 'team-form', teamId })}
                                 onNewTeam={() => setPage({ kind: 'team-form', teamId: null })}
                                 onNewCoworker={() => setPage({ kind: 'save-coworker' })}
+                                library={library}
+                                onOpenSkill={skillId => setPage({ kind: 'skill', skillId })}
                             />
                         )}
                     </PanelSteps>
@@ -102,5 +116,6 @@ function pageKey(page: Page): string {
     if (page.kind === 'project') return `project-${page.teamId ?? 'blank'}`
     if (page.kind === 'team-form') return `team-${page.teamId ?? 'new'}`
     if (page.kind === 'save-coworker') return 'save-coworker'
+    if (page.kind === 'skill') return `skill-${page.skillId}`
     return 'list'
 }
