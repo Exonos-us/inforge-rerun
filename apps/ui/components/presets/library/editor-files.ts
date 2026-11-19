@@ -121,14 +121,12 @@ export function addEmptyEditorFile(files: EditorFile[], rawPath: string): { file
     return { files: [...files, { path, executable: false, text: '', blob: null }], path }
 }
 
-// An upload replaces a file of the same path, the way copying into a folder does.
 export function mergeEditorFiles(files: EditorFile[], incoming: EditorFile[]): EditorFile[] {
     const replaced = new Map(incoming.map(file => [file.path, file]))
     const kept = files.map(file => replaced.get(file.path) ?? file)
     return [...kept, ...incoming.filter(file => !files.some(existing => existing.path === file.path))]
 }
 
-// Every edit makes a new file object, so typing re-measures only the file being typed in.
 const measuredBytes = new WeakMap<EditorFile, number>()
 const utf8 = new TextEncoder()
 

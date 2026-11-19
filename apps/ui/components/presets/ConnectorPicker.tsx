@@ -10,7 +10,6 @@ import type { ServiceSearchResult } from '@/lib/services/types'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
-// The apps a definition assigns, picked from the catalog: chips to remove, a search to add.
 export function ConnectorPicker({ value, onChange, emptyHint, disabled }: { value: string[]; onChange: (slugs: string[]) => void; emptyHint?: string; disabled?: boolean }) {
     const { resolved } = useCatalogServices(value)
     const [picking, setPicking] = useState(false)

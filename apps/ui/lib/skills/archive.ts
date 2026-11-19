@@ -7,7 +7,6 @@ import { createSkillArchiveTally, normalizeSkillArchivePath, SKILL_ARCHIVE_ROOT_
 import { parseSkillMeta, skillMarkdownBody } from '@/lib/presets/skill-markdown'
 import { looksExecutable } from '@/lib/skills/folder-import'
 
-
 // Uint8Array<ArrayBuffer>, not the default ArrayBufferLike: that is what fetch accepts as a body.
 export type SkillFile = { path: string; bytes: Uint8Array<ArrayBuffer>; executable: boolean }
 export type SkillManifestEntry = { path: string; bytes: number; executable: boolean }
@@ -15,7 +14,7 @@ export type ReadSkillArchive = { files: SkillFile[]; manifest: SkillManifestEntr
 
 // The same rules the engine applies on its side; checked here first so the editor can say what is
 // wrong before anything is stored.
-export function validateSkillFiles(files: SkillFile[]): void {
+function validateSkillFiles(files: SkillFile[]): void {
     const tally = createSkillArchiveTally()
     for (const file of files) {
         const error = tally.add({ path: file.path, type: 'File', size: file.bytes.byteLength })
@@ -78,6 +77,7 @@ export async function readSkillArchive(archive: Uint8Array, options: { stripTopF
             file: tarball,
             cwd: out,
             strip: options.stripTopFolder ? 1 : 0,
+            preserveOwner: false,
             // Never throw from here: node-tar calls the filter from its header parser.
             filter: (path, entry) => {
                 if (refusal) return false
