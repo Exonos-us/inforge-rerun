@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      agent_library_skills: {
+        Row: {
+          added_at: string
+          agent_id: string
+          last_error: string | null
+          removing: boolean
+          skill_id: string
+          synced_revision: number
+        }
+        Insert: {
+          added_at?: string
+          agent_id: string
+          last_error?: string | null
+          removing?: boolean
+          skill_id: string
+          synced_revision?: number
+        }
+        Update: {
+          added_at?: string
+          agent_id?: string
+          last_error?: string | null
+          removing?: boolean
+          skill_id?: string
+          synced_revision?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_library_skills_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_library_skills_skill_id_fkey"
+            columns: ["skill_id"]
+            isOneToOne: false
+            referencedRelation: "library_skills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_shares: {
         Row: {
           archive_bytes: number
@@ -676,6 +718,7 @@ export type Database = {
           icon: string
           id: string
           knowledge: Json
+          library_skill_ids: Json
           name: string
           questions: Json
           role: string
@@ -700,6 +743,7 @@ export type Database = {
           icon?: string
           id?: string
           knowledge?: Json
+          library_skill_ids?: Json
           name: string
           questions?: Json
           role?: string
@@ -724,6 +768,7 @@ export type Database = {
           icon?: string
           id?: string
           knowledge?: Json
+          library_skill_ids?: Json
           name?: string
           questions?: Json
           role?: string
@@ -1594,6 +1639,72 @@ export type Database = {
           },
           {
             foreignKeyName: "invitation_redemptions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      library_skills: {
+        Row: {
+          archive_bytes: number
+          archive_path: string
+          body: string
+          created_at: string
+          created_by: string | null
+          deleting_at: string | null
+          description: string
+          id: string
+          manifest: Json
+          name: string
+          revision: number
+          tags: Json
+          updated_at: string
+          workspace_id: number
+        }
+        Insert: {
+          archive_bytes?: number
+          archive_path: string
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          deleting_at?: string | null
+          description?: string
+          id?: string
+          manifest?: Json
+          name: string
+          revision?: number
+          tags?: Json
+          updated_at?: string
+          workspace_id: number
+        }
+        Update: {
+          archive_bytes?: number
+          archive_path?: string
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          deleting_at?: string | null
+          description?: string
+          id?: string
+          manifest?: Json
+          name?: string
+          revision?: number
+          tags?: Json
+          updated_at?: string
+          workspace_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "library_skills_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "library_skills_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
