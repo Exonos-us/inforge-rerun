@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Skill library — UI mockup</title>
+<style>
+  :root, .light {
+    --background: oklch(0.98 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --popover: oklch(1 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.955 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.945 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.905 0 0);
+    --input: oklch(0.905 0 0);
+    --radius: 0.625rem;
+    --brand: #4d34f7;
+    --ok: oklch(0.6 0.15 150);
+    --warn: oklch(0.7 0.15 70);
+    --page: oklch(0.96 0 0);
+  }
+  .dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --popover: oklch(0.205 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --radius: 0.625rem;
+    --brand: #7b68ff;
+    --ok: oklch(0.72 0.15 150);
+    --warn: oklch(0.8 0.14 75);
+    --page: oklch(0.115 0 0);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--foreground);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1240px; margin: 0 auto; padding: 32px 24px 96px; }
+  @media (max-width: 480px) { .page { padding: 20px 16px 64px; } }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  .sub { color: var(--muted-foreground); font-size: 13px; margin: 4px 0 0; max-width: 72ch; }
+  .toggle { border: 1px solid var(--border); background: var(--card); color: var(--foreground); border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 500; cursor: pointer; }
+
+  h2.section { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted-foreground); margin: 44px 0 4px; padding-top: 20px; border-top: 1px solid var(--border); }
+  .section-note { color: var(--muted-foreground); font-size: 13px; margin: 0 0 18px; max-width: 78ch; }
+  .section-note code, code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--muted); padding: 1px 5px; border-radius: 4px; }
+
+  .frames { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .frame-label { font-size: 11px; color: var(--muted-foreground); margin-bottom: 8px; font-family: ui-monospace, Menlo, monospace; }
+
+  .dialog { width: 768px; max-width: 100%; background: var(--popover); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); box-shadow: 0 24px 60px -20px rgb(0 0 0 / .5); overflow: hidden; display: flex; flex-direction: column; max-height: 720px; }
+  .dialog.phone { width: 375px; max-height: 700px; }
+  .dialog-head { padding: 16px 20px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; flex: none; }
+  .dialog.phone .dialog-head { padding: 14px 16px 10px; }
+  .dialog-title { font-size: 15px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .dialog-title span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dialog-desc { font-size: 12.5px; color: var(--muted-foreground); margin: 2px 0 0; }
+  .dialog-x, .back { color: var(--muted-foreground); line-height: 1; padding: 2px; cursor: pointer; flex: none; }
+  .dialog-x { margin-left: auto; }
+  .dialog-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; min-height: 0; flex: 1; }
+  .dialog.phone .dialog-body { padding: 14px 16px 18px; gap: 16px; }
+  .dialog-foot { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: none; }
+  .dialog.phone .dialog-foot { padding: 12px 16px; }
+  .dialog.phone .dialog-foot .btn { flex: 1 1 auto; justify-content: center; }
+  .foot-note { font-size: 12px; color: var(--muted-foreground); margin-right: auto; }
+  .dialog.phone .foot-note { flex-basis: 100%; }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--border); flex: none; }
+  .dialog.phone .toolbar { padding: 10px 16px; }
+  .input { width: 100%; background: transparent; border: 1px solid var(--input); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--foreground); }
+  textarea.input { min-height: 150px; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.55; }
+  .search { flex: 1 1 180px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: 11px; color: var(--muted-foreground); background: transparent; }
+  .chip.on { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+
+  .sec-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); }
+  .count { background: var(--muted); border-radius: 999px; padding: 0 6px; font-size: 10px; }
+  .new-tag { background: color-mix(in oklab, var(--brand) 22%, transparent); color: var(--brand); border-radius: 999px; padding: 0 7px; font-size: 10px; text-transform: none; letter-spacing: 0; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+  .dialog.phone .grid { grid-template-columns: 1fr; }
+  .card { border: 1px solid var(--border); border-radius: 10px; background: var(--card); padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .card.dashed { border-style: dashed; background: transparent; color: var(--muted-foreground); align-items: flex-start; justify-content: center; }
+  .card.highlight { border-color: color-mix(in oklab, var(--brand) 55%, var(--border)); }
+  .card-title { font-size: 13.5px; font-weight: 500; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .card-title .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-desc { font-size: 12px; color: var(--muted-foreground); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-meta { font-size: 11px; color: var(--muted-foreground); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .ico { width: 26px; height: 26px; flex: none; border-radius: 7px; background: color-mix(in oklab, var(--brand) 16%, transparent); color: var(--brand); display: grid; place-items: center; font-size: 13px; }
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tag { font-size: 10px; border-radius: 999px; padding: 0 7px; background: var(--muted); color: var(--muted-foreground); }
+
+  .badge { font-size: 10.5px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; font-weight: 500; }
+  .badge.ok { background: color-mix(in oklab, var(--ok) 18%, transparent); color: var(--ok); }
+  .badge.warn { background: color-mix(in oklab, var(--warn) 20%, transparent); color: var(--warn); }
+  .badge.err { background: color-mix(in oklab, var(--destructive) 18%, transparent); color: var(--destructive); }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 500; border: 1px solid var(--border); background: var(--card); color: var(--foreground); min-height: 34px; }
+  .btn.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  .btn.danger { color: var(--destructive); }
+  .btn.sm { padding: 4px 9px; min-height: 28px; font-size: 12px; }
+
+  .rows { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); min-height: 44px; }
+  .row:last-child { border-bottom: 0; }
+  .row-main { min-width: 0; flex: 1; }
+  .row-title { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-meta { font-size: 11.5px; color: var(--muted-foreground); }
+  .check { width: 16px; height: 16px; border: 1px solid var(--input); border-radius: 4px; flex: none; display: grid; place-items: center; font-size: 11px; }
+  .check.on { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+
+  .prose { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; background: var(--card); font-size: 13px; }
+  .prose h3 { margin: 0 0 6px; font-size: 14px; }
+  .prose p, .prose ol { margin: 0 0 8px; color: var(--muted-foreground); }
+  .prose ol { padding-left: 18px; }
+
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .label { font-size: 12px; font-weight: 500; }
+  .hint { font-size: 11.5px; color: var(--muted-foreground); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .dialog.phone .two { grid-template-columns: 1fr; }
+  .step { display: flex; gap: 10px; align-items: baseline; font-size: 13px; font-weight: 600; }
+  .step b { width: 20px; height: 20px; border-radius: 999px; background: var(--muted); display: inline-grid; place-items: center; font-size: 11px; flex: none; }
+  .switch { width: 30px; height: 18px; border-radius: 999px; background: var(--primary); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 999px; background: var(--primary-foreground); }
+  .lock { font-size: 11px; color: var(--muted-foreground); }
+
+  .split { display: grid; grid-template-columns: 220px minmax(0, 1fr); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); min-height: 300px; }
+  .dialog.phone .split { grid-template-columns: 1fr; min-height: 0; }
+  .tree { border-right: 1px solid var(--border); padding: 8px 0; font-size: 12.5px; display: flex; flex-direction: column; }
+  .dialog.phone .tree { border-right: 0; border-bottom: 1px solid var(--border); }
+  .tree-row { display: flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 32px; min-width: 0; }
+  .tree-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .tree-row.dir { color: var(--muted-foreground); font-weight: 500; }
+  .tree-row.sel { background: var(--accent); }
+  .tree-row.indent { padding-left: 26px; }
+  .tree-size { font-size: 10.5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; flex: none; }
+  .tree-actions { display: flex; gap: 6px; padding: 8px 12px 4px; flex-wrap: wrap; margin-top: auto; }
+  .pane { display: flex; flex-direction: column; min-width: 0; }
+  .pane-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; flex-wrap: wrap; }
+  .pane-head code { background: transparent; padding: 0; }
+  .pane textarea.input { border: 0; border-radius: 0; flex: 1; min-height: 240px; }
+  .exec { font-size: 10px; border-radius: 4px; padding: 0 5px; background: color-mix(in oklab, var(--warn) 20%, transparent); color: var(--warn); font-weight: 600; flex: none; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); }
+  .tab { padding: 6px 10px; font-size: 12.5px; color: var(--muted-foreground); border-bottom: 2px solid transparent; }
+  .tab.on { color: var(--foreground); border-color: var(--foreground); }
+  .callout { border: 1px solid color-mix(in oklab, var(--warn) 40%, var(--border)); background: color-mix(in oklab, var(--warn) 8%, transparent); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+  .callout b { display: block; margin-bottom: 4px; }
+  .callout code { font-size: 11.5px; }
+  .source { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .dialog.phone .source { grid-template-columns: 1fr; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <div>
+      <h1>Skill library in the store</h1>
+      <p class="sub">Company-wide skills, linked to every coworker that uses them, published by admins, and a builder to make a coworker from scratch out of them. Each screen at desktop (768px panel) and phone (375px).</p>
+    </div>
+    <button class="toggle" onclick="document.documentElement.classList.toggle('dark');document.documentElement.classList.toggle('light')">Toggle theme</button>
+  </div>
+
+  <!-- 1. STORE -->
+  <h2 class="section">1 · Store, with a Skills section</h2>
+  <p class="section-note">The existing store list gains a <b>Skills</b> section and a <b>Build from scratch</b> card at the head of Coworkers. Search and area chips filter all three sections. Admins see the “New skill” card and the sync count; members don’t.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop · admin</div>
+      <div class="dialog">
+        <div class="dialog-head">
+          <div><p class="dialog-title">Coworker store</p><p class="dialog-desc">Teams, coworkers and skills your company shares.</p></div>
+          <span class="dialog-x">✕</span>
+        </div>
+        <div class="toolbar">
+          <input class="input search" placeholder="Search teams, coworkers, skills…" />
+          <div class="chips"><span class="chip on">All</span><span class="chip">Engineering</span><span class="chip">Delivery</span><span class="chip">Sales</span><span class="chip">Ops</span></div>
+        </div>
+        <div class="dialog-body">
+          <div>
+            <div class="sec-title">Teams <span class="count">2</span></div>
+            <div class="grid">
+              <div class="card"><div class="card-title"><span class="ico">👥</span><span class="t">Delivery squad</span></div><div class="card-desc">PM, engineer and QA hired together into one Box.</div><div class="card-meta">3 coworkers</div></div>
+              <div class="card"><div class="card-title"><span class="ico">👥</span><span class="t">Sales pod</span></div><div class="card-desc">Researcher and SDR that hand leads to each other.</div><div class="card-meta">2 coworkers</div></div>
+            </div>
+          </div>
+          <div>
+            <div class="sec-title">Coworkers <span class="count">4</span></div>
+            <div class="grid">
+              <div class="card dashed highlight"><div class="card-title" style="color:var(--foreground)"><span class="ico">＋</span><span class="t">Build from scratch</span></div><div class="card-desc">Name a role, pick company skills, hire.</div></div>
+              <div class="card"><div class="card-title"><span class="ico">🛠️</span><span class="t">Project Engineer</span></div><div class="card-desc">Ships tickets from the backlog with tests.</div><div class="card-meta">5 skills · 2 routines</div></div>
+              <div class="card"><div class="card-title"><span class="ico">📋</span><span class="t">Delivery PM</span></div><div class="card-desc">Writes status, tracks risks, runs standups.</div><div class="card-meta">4 skills · 1 routine</div></div>
+            </div>
+          </div>
+          <div>
+            <div class="sec-title">Skills <span class="count">12</span> <span class="new-tag">new</span> <span style="margin-left:auto" class="badge warn">3 coworkers to sync</span></div>
+            <div class="grid">
+              <div class="card dashed"><div class="card-title" style="color:var(--foreground)"><span class="ico">＋</span><span class="t">New skill</span></div><div class="card-desc">Admins only. Every coworker that links it gets your edits.</div></div>
+              <div class="card"><div class="card-title"><span class="ico">📄</span><span class="t">Write a status report</span></div><div class="card-desc">The weekly client status in the house format, with risks and next steps.</div><div class="tags"><span class="tag">Delivery</span></div><div class="card-meta">Used by 7 · <span class="badge warn">2 to sync</span></div></div>
+              <div class="card"><div class="card-title"><span class="ico">🧪</span><span class="t">Review a pull request</span></div><div class="card-desc">Checks a diff against the repo rules before it merges.</div><div class="tags"><span class="tag">Engineering</span></div><div class="card-meta">Used by 4</div></div>
+              <div class="card"><div class="card-title"><span class="ico">✉️</span><span class="t">Draft a client email</span></div><div class="card-desc">Tone, signature and escalation rules for client mail.</div><div class="tags"><span class="tag">Delivery</span><span class="tag">Sales</span></div><div class="card-meta">Used by 9 · <span class="badge warn">1 to sync</span></div></div>
+              <div class="card"><div class="card-title"><span class="ico">🗂️</span><span class="t">Log time in Tempo</span></div><div class="card-desc">Finds the right Jira task and books the hours.</div><div class="tags"><span class="tag">Ops</span></div><div class="card-meta">Used by 11</div></div>
+              <div class="card"><div class="card-title"><span class="ico">🔎</span><span class="t">Research an account</span></div><div class="card-desc">Company, people and signals before a first call.</div><div class="tags"><span class="tag">Sales</span></div><div class="card-meta">Not used yet</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="frame-label">phone · member</div>
+      <div class="dialog phone">
+        <div class="dialog-head">
+          <div><p class="dialog-title">Coworker store</p><p class="dialog-desc">Teams, coworkers and skills your company shares.</p></div>
+          <span class="dialog-x">✕</span>
+        </div>
+        <div class="toolbar">
+          <input class="input search" placeholder="Search…" />
+          <div class="chips"><span class="chip">All</span><span class="chip">Engineering</span><span class="chip on">Delivery</span></div>
+        </div>
+        <div class="dialog-body">
+          <div>
+            <div class="sec-title">Coworkers <span class="count">2</span></div>
+            <div class="grid">
+              <div class="card dashed highlight"><div class="card-title" style="color:var(--foreground)"><span class="ico">＋</span><span class="t">Build from scratch</span></div><div class="card-desc">Name a role, pick company skills, hire.</div></div>
+              <div class="card"><div class="card-title"><span class="ico">📋</span><span class="t">Delivery PM</span></div><div class="card-meta">4 skills · 1 routine</div></div>
+            </div>
+          </div>
+          <div>
+            <div class="sec-title">Skills <span class="count">2</span></div>
+            <div class="grid">
+              <div class="card"><div class="card-title"><span class="ico">📄</span><span class="t">Write a status report</span></div><div class="card-desc">The weekly client status in the house format, with risks and next steps.</div><div class="card-meta">Used by 7</div></div>
+              <div class="card"><div class="card-title"><span class="ico">✉️</span><span class="t">Draft a client email</span></div><div class="card-desc">Tone, signature and escalation rules for client mail.</div><div class="card-meta">Used by 9</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. SKILL DETAIL -->
+  <h2 class="section">2 · Skill detail</h2>
+  <p class="section-note">Opens in the same panel, like <code>PresetDetailPage</code>. A skill is a folder: <code>SKILL.md</code> plus scripts, references and templates. The <b>Files</b> tab lists them, and any script that can run is called out before anyone adds the skill. Admins get Edit, Delete and Sync now; members get <b>Add to a coworker…</b>.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop · admin</div>
+      <div class="dialog">
+        <div class="dialog-head">
+          <span class="back">←</span>
+          <div style="min-width:0"><p class="dialog-title"><span class="ico">📄</span><span class="t">Write a status report</span></p><p class="dialog-desc">Revision 4 · edited by an admin 2 days ago · Delivery</p></div>
+          <div style="margin-left:auto;display:flex;gap:6px;flex:none"><span class="btn sm">Edit</span><span class="btn sm danger">Delete</span></div>
+        </div>
+        <div class="dialog-body">
+          <div class="tabs"><span class="tab">Instructions</span><span class="tab on">Files 6</span><span class="tab">Used by 7</span></div>
+          <div class="callout"><b>Runs 2 scripts on every coworker that uses it</b><code>scripts/pull_tracker.py</code> and <code>scripts/render_pdf.sh</code>, through the coworker’s shell tool.</div>
+          <div class="rows">
+            <div class="row"><span class="ico">📄</span><div class="row-main"><div class="row-title">SKILL.md</div><div class="row-meta">Instructions the agent reads</div></div><span class="tree-size">3 KB</span></div>
+            <div class="row"><span class="ico">⚙️</span><div class="row-main"><div class="row-title">scripts/pull_tracker.py</div><div class="row-meta">Python · reads Jira through the coworker’s connector</div></div><span class="exec">runs</span><span class="tree-size">6 KB</span></div>
+            <div class="row"><span class="ico">⚙️</span><div class="row-main"><div class="row-title">scripts/render_pdf.sh</div><div class="row-meta">Shell</div></div><span class="exec">runs</span><span class="tree-size">1 KB</span></div>
+            <div class="row"><span class="ico">📝</span><div class="row-main"><div class="row-title">templates/status.html</div><div class="row-meta">House format</div></div><span class="tree-size">14 KB</span></div>
+            <div class="row"><span class="ico">🖼️</span><div class="row-main"><div class="row-title">assets/logo.png</div><div class="row-meta">Binary, kept byte for byte</div></div><span class="tree-size">48 KB</span></div>
+            <div class="row"><span class="ico">📚</span><div class="row-main"><div class="row-title">references/risk-matrix.md</div><div class="row-meta">Read on demand</div></div><span class="tree-size">4 KB</span></div>
+          </div>
+          <div>
+            <div class="sec-title" style="margin-bottom:8px">Used by <span class="count">7</span> <span style="margin-left:auto"><span class="btn sm">Sync now</span></span></div>
+            <div class="rows">
+              <div class="row"><span class="ico">📋</span><div class="row-main"><div class="row-title">Delivery PM · mdc-permitting</div><div class="row-meta">Box: MDC Permitting</div></div><span class="badge ok">Synced r4</span></div>
+              <div class="row"><span class="ico">📋</span><div class="row-main"><div class="row-title">Delivery PM · acme-portal</div><div class="row-meta">Box: Acme Portal</div></div><span class="badge warn">On r3</span></div>
+              <div class="row"><span class="ico">🛠️</span><div class="row-main"><div class="row-title">Project Engineer · acme-portal</div><div class="row-meta">Box: Acme Portal · engine offline</div></div><span class="badge err">Sync failed</span></div>
+              <div class="row"><span class="ico">🔧</span><div class="row-main"><div class="row-title">Support bot</div><div class="row-meta">Box: Helpdesk · engine needs an update</div></div><span class="badge err">Engine too old</span></div>
+              <div class="row"><span class="ico">🧭</span><div class="row-main"><div class="row-title">Ops assistant</div><div class="row-meta">Box: Internal</div></div><span class="badge ok">Synced r4</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="frame-label">phone · member</div>
+      <div class="dialog phone">
+        <div class="dialog-head">
+          <span class="back">←</span>
+          <div style="min-width:0"><p class="dialog-title"><span class="ico">📄</span><span class="t">Write a status report</span></p><p class="dialog-desc">Revision 4 · Delivery</p></div>
+        </div>
+        <div class="dialog-body">
+          <div class="tabs"><span class="tab on">Instructions</span><span class="tab">Files 6</span><span class="tab">Used by</span></div>
+          <div class="callout"><b>Runs 2 scripts</b>on the coworker you add it to: <code>pull_tracker.py</code>, <code>render_pdf.sh</code>.</div>
+          <div class="prose">
+            <h3>Write a status report</h3>
+            <p>Use when the client’s weekly status is due or someone asks “where are we on…”.</p>
+            <ol><li>Run <code>scripts/pull_tracker.py</code> for this week’s items.</li><li>Fill <code>templates/status.html</code>.</li><li>Render it with <code>render_pdf.sh</code>.</li></ol>
+          </div>
+          <div>
+            <div class="sec-title" style="margin-bottom:8px">Used by <span class="count">7</span></div>
+            <div class="rows">
+              <div class="row"><span class="ico">📋</span><div class="row-main"><div class="row-title">Delivery PM · mdc-permitting</div><div class="row-meta">MDC Permitting</div></div></div>
+              <div class="row"><span class="ico">🛠️</span><div class="row-main"><div class="row-title">Project Engineer · acme-portal</div><div class="row-meta">Acme Portal</div></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-foot"><span class="btn primary">Add to a coworker…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. SKILL EDITOR -->
+  <h2 class="section">3 · New skill: where it comes from (admins)</h2>
+  <p class="section-note">Three ways in. <b>From a coworker</b> pulls a skill an agent already has, scripts and all, through the engine’s existing <code>GET …/skills/:slug/archive</code>. <b>Upload</b> takes a folder or a <code>.zip</code>. <b>Write it here</b> starts from an empty <code>SKILL.md</code>.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop</div>
+      <div class="dialog">
+        <div class="dialog-head"><span class="back">←</span><div><p class="dialog-title">New skill</p><p class="dialog-desc">Published to everyone in the workspace.</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="source">
+            <div class="card highlight"><div class="card-title"><span class="ico">🤖</span><span class="t">From a coworker</span></div><div class="card-desc">Promote a skill one of your coworkers already uses.</div></div>
+            <div class="card"><div class="card-title"><span class="ico">⬆️</span><span class="t">Upload</span></div><div class="card-desc">A skill folder or a .zip with SKILL.md at its root.</div></div>
+            <div class="card"><div class="card-title"><span class="ico">✏️</span><span class="t">Write it here</span></div><div class="card-desc">Start from an empty SKILL.md and add files.</div></div>
+          </div>
+          <div class="field"><span class="label">Coworker</span><select class="input"><option>Delivery PM · mdc-permitting</option></select></div>
+          <div class="rows">
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">weekly-status</div><div class="row-meta">SKILL.md + 5 files · 2 scripts · 76 KB</div></div></div>
+            <div class="row"><span class="check"></span><div class="row-main"><div class="row-title">jira-triage</div><div class="row-meta">SKILL.md only · 2 KB</div></div></div>
+            <div class="row"><span class="check"></span><div class="row-main"><div class="row-title">confluence-notes</div><div class="row-meta">Installed by the Confluence app, can’t be published</div></div><span class="lock">app</span></div>
+          </div>
+        </div>
+        <div class="dialog-foot"><span class="foot-note">You can review and edit every file before publishing.</span><span class="btn">Cancel</span><span class="btn primary">Continue</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="frame-label">phone</div>
+      <div class="dialog phone">
+        <div class="dialog-head"><span class="back">←</span><div><p class="dialog-title">New skill</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="source">
+            <div class="card highlight"><div class="card-title"><span class="ico">🤖</span><span class="t">From a coworker</span></div></div>
+            <div class="card"><div class="card-title"><span class="ico">⬆️</span><span class="t">Upload folder or .zip</span></div></div>
+            <div class="card"><div class="card-title"><span class="ico">✏️</span><span class="t">Write it here</span></div></div>
+          </div>
+        </div>
+        <div class="dialog-foot"><span class="btn">Cancel</span><span class="btn primary">Continue</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="section">3b · Skill editor: the whole folder (admins)</h2>
+  <p class="section-note">A file tree beside an editing pane. Text files edit in place; anything else is uploaded, replaced or removed. Marking a file as runnable keeps its executable bit through the archive. Name, tags and “when to use it” sit in a Details tab and write <code>SKILL.md</code>’s frontmatter. On a phone the tree stacks above the pane.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop</div>
+      <div class="dialog">
+        <div class="dialog-head"><span class="back">←</span><div><p class="dialog-title">Edit skill</p><p class="dialog-desc">Write a status report · revision 4</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="tabs"><span class="tab">Details</span><span class="tab on">Files 6</span></div>
+          <div class="split">
+            <div class="tree">
+              <div class="tree-row"><span>📄</span><span class="name">SKILL.md</span><span class="tree-size">3 KB</span></div>
+              <div class="tree-row dir"><span>▾</span><span class="name">scripts</span></div>
+              <div class="tree-row indent sel"><span>⚙️</span><span class="name">pull_tracker.py</span><span class="exec">runs</span></div>
+              <div class="tree-row indent"><span>⚙️</span><span class="name">render_pdf.sh</span><span class="exec">runs</span></div>
+              <div class="tree-row dir"><span>▾</span><span class="name">templates</span></div>
+              <div class="tree-row indent"><span>📝</span><span class="name">status.html</span><span class="tree-size">14 KB</span></div>
+              <div class="tree-row dir"><span>▾</span><span class="name">assets</span></div>
+              <div class="tree-row indent"><span>🖼️</span><span class="name">logo.png</span><span class="tree-size">48 KB</span></div>
+              <div class="tree-actions"><span class="btn sm">＋ File</span><span class="btn sm">Upload</span></div>
+            </div>
+            <div class="pane">
+              <div class="pane-head"><code>scripts/pull_tracker.py</code><span class="exec">runs</span><span style="margin-left:auto;display:flex;gap:6px"><span class="btn sm">Runnable ✓</span><span class="btn sm">Rename</span><span class="btn sm danger">Remove</span></span></div>
+              <textarea class="input">#!/usr/bin/env python3
+"""Pull this week's done and in-progress issues for the status report."""
+import json, os, sys
+
+project = sys.argv[1]
+jql = f'project = {project} AND updated >= -7d'
+...</textarea>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-foot"><span class="foot-note">Saving revision 5 updates 7 coworkers · 2 scripts · 76 KB of 50 MB</span><span class="btn">Cancel</span><span class="btn primary">Save revision 5</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="frame-label">phone</div>
+      <div class="dialog phone">
+        <div class="dialog-head"><span class="back">←</span><div><p class="dialog-title">Edit skill</p><p class="dialog-desc">Revision 4</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="tabs"><span class="tab">Details</span><span class="tab on">Files 6</span></div>
+          <div class="split">
+            <div class="tree">
+              <div class="tree-row"><span>📄</span><span class="name">SKILL.md</span><span class="tree-size">3 KB</span></div>
+              <div class="tree-row sel"><span>⚙️</span><span class="name">scripts/pull_tracker.py</span><span class="exec">runs</span></div>
+              <div class="tree-row"><span>⚙️</span><span class="name">scripts/render_pdf.sh</span><span class="exec">runs</span></div>
+              <div class="tree-row"><span>🖼️</span><span class="name">assets/logo.png</span><span class="tree-size">48 KB</span></div>
+              <div class="tree-actions"><span class="btn sm">＋ File</span><span class="btn sm">Upload</span></div>
+            </div>
+            <div class="pane">
+              <div class="pane-head"><code>pull_tracker.py</code><span class="exec">runs</span><span style="margin-left:auto"><span class="btn sm">⋯</span></span></div>
+              <textarea class="input" style="min-height:160px">#!/usr/bin/env python3
+"""Pull this week's issues."""
+import json, os, sys
+...</textarea>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-foot"><span class="foot-note">Updates 7 coworkers</span><span class="btn">Cancel</span><span class="btn primary">Save</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. BUILDER -->
+  <h2 class="section">4 · Build a coworker from scratch</h2>
+  <p class="section-note">One scrolling page, four steps stacked. The Hire button stays in the footer at every width. Picked library skills stay linked to the library, so later edits reach this coworker too.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop</div>
+      <div class="dialog">
+        <div class="dialog-head"><span class="back">←</span><div><p class="dialog-title">Build a coworker</p><p class="dialog-desc">Start from company skills instead of a saved coworker.</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="step"><b>1</b>Who it is</div>
+          <div class="two">
+            <div class="field"><span class="label">Name</span><input class="input" value="Delivery PM" /></div>
+            <div class="field"><span class="label">Role</span><input class="input" value="Project manager" /></div>
+          </div>
+          <div class="field"><span class="label">Personality</span><input class="input" value="Calm, precise, writes short updates and flags risks early." /><span class="hint">Becomes the coworker’s SOUL.md.</span></div>
+
+          <div class="step"><b>2</b>Company skills <span class="count" style="font-weight:500">3 picked</span></div>
+          <div class="toolbar" style="padding:0;border:0"><input class="input search" placeholder="Search skills…" /><div class="chips"><span class="chip on">Delivery</span><span class="chip">Engineering</span><span class="chip">Ops</span></div></div>
+          <div class="rows">
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">Write a status report</div><div class="row-meta">The weekly client status in the house format.</div></div><span class="lock">linked</span></div>
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">Draft a client email</div><div class="row-meta">Tone, signature and escalation rules.</div></div><span class="lock">linked</span></div>
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">Log time in Tempo</div><div class="row-meta">Finds the Jira task and books the hours.</div></div><span class="lock">linked</span></div>
+            <div class="row"><span class="check"></span><div class="row-main"><div class="row-title">Review a pull request</div><div class="row-meta">Checks a diff against the repo rules.</div></div></div>
+          </div>
+
+          <div class="step"><b>3</b>Connectors</div>
+          <div class="chips"><span class="chip on">Jira</span><span class="chip on">Gmail</span><span class="chip">Slack</span><span class="chip">Confluence</span><span class="chip">＋ More</span></div>
+
+          <div class="step"><b>4</b>Where it works</div>
+          <div class="two">
+            <div class="field"><span class="label">Box</span><select class="input"><option>Acme Portal</option></select></div>
+            <div class="field"><span class="label">&nbsp;</span><div style="display:flex;gap:10px;align-items:center;font-size:13px"><span class="switch"></span>Also save to the store</div></div>
+          </div>
+        </div>
+        <div class="dialog-foot"><span class="foot-note">3 linked skills · 2 connectors</span><span class="btn">Cancel</span><span class="btn primary">Hire Delivery PM</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="frame-label">phone</div>
+      <div class="dialog phone">
+        <div class="dialog-head"><span class="back">←</span><div><p class="dialog-title">Build a coworker</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="step"><b>1</b>Who it is</div>
+          <div class="two">
+            <div class="field"><span class="label">Name</span><input class="input" value="Delivery PM" /></div>
+            <div class="field"><span class="label">Role</span><input class="input" value="Project manager" /></div>
+          </div>
+          <div class="step"><b>2</b>Company skills <span class="count" style="font-weight:500">3</span></div>
+          <input class="input" placeholder="Search skills…" />
+          <div class="rows">
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">Write a status report</div></div></div>
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">Draft a client email</div></div></div>
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">Log time in Tempo</div></div></div>
+            <div class="row"><span class="check"></span><div class="row-main"><div class="row-title">Review a pull request</div></div></div>
+          </div>
+          <div class="step"><b>3</b>Connectors</div>
+          <div class="chips"><span class="chip on">Jira</span><span class="chip on">Gmail</span><span class="chip">Slack</span><span class="chip">＋</span></div>
+          <div class="step"><b>4</b>Where it works</div>
+          <select class="input"><option>Acme Portal</option></select>
+          <div style="display:flex;gap:10px;align-items:center;font-size:13px"><span class="switch"></span>Also save to the store</div>
+        </div>
+        <div class="dialog-foot"><span class="btn">Cancel</span><span class="btn primary">Hire</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. ADD TO A COWORKER -->
+  <h2 class="section">5 · Add to a coworker</h2>
+  <p class="section-note">From the skill detail, any member. Only coworkers they can manage are listed; ones that already have the skill are disabled. The confirmation names every script that will run on the coworker.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop · pick</div>
+      <div class="dialog" style="width:520px">
+        <div class="dialog-head"><div><p class="dialog-title">Add “Write a status report”</p><p class="dialog-desc">Linked: future edits reach this coworker too.</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <input class="input" placeholder="Search coworkers…" />
+          <div class="rows">
+            <div class="row"><span class="check on">✓</span><span class="ico">📋</span><div class="row-main"><div class="row-title">Delivery PM · northwind</div><div class="row-meta">Box: Northwind</div></div></div>
+            <div class="row"><span class="check"></span><span class="ico">🛠️</span><div class="row-main"><div class="row-title">Project Engineer · northwind</div><div class="row-meta">Box: Northwind</div></div></div>
+            <div class="row" style="opacity:.55"><span class="check on">✓</span><span class="ico">📋</span><div class="row-main"><div class="row-title">Delivery PM · mdc-permitting</div><div class="row-meta">Already has it</div></div></div>
+          </div>
+          <div class="callout"><b>Runs 2 scripts on Delivery PM · northwind</b><code>scripts/pull_tracker.py</code>, <code>scripts/render_pdf.sh</code> — through its shell tool, with its connectors.</div>
+        </div>
+        <div class="dialog-foot"><span class="btn">Cancel</span><span class="btn primary">Add to 1 coworker</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="frame-label">phone · pick</div>
+      <div class="dialog phone">
+        <div class="dialog-head"><div style="min-width:0"><p class="dialog-title"><span class="t">Add “Write a status report”</span></p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <input class="input" placeholder="Search coworkers…" />
+          <div class="rows">
+            <div class="row"><span class="check on">✓</span><div class="row-main"><div class="row-title">Delivery PM · northwind</div></div></div>
+            <div class="row"><span class="check"></span><div class="row-main"><div class="row-title">Project Engineer · northwind</div></div></div>
+          </div>
+          <div class="callout"><b>Runs 2 scripts</b><code>pull_tracker.py</code>, <code>render_pdf.sh</code></div>
+        </div>
+        <div class="dialog-foot"><span class="btn">Cancel</span><span class="btn primary">Add</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. DELETE -->
+  <h2 class="section">6 · Delete a skill in use (admins)</h2>
+  <p class="section-note">Names what will happen to whom. Coworkers whose machine is offline lose the skill once it is back online; the skill disappears from the store at once.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop</div>
+      <div class="dialog" style="width:480px">
+        <div class="dialog-head"><div><p class="dialog-title">Delete “Write a status report”?</p><p class="dialog-desc">It is removed from 7 coworkers. This can’t be undone.</p></div></div>
+        <div class="dialog-body">
+          <div class="rows">
+            <div class="row"><div class="row-main"><div class="row-title">Delivery PM · mdc-permitting</div></div></div>
+            <div class="row"><div class="row-main"><div class="row-title">Delivery PM · acme-portal</div></div></div>
+            <div class="row"><div class="row-main"><div class="row-title">Project Engineer · acme-portal</div><div class="row-meta">Offline: removed once its machine is back online</div></div></div>
+            <div class="row"><div class="row-main"><div class="row-meta">and 4 more</div></div></div>
+          </div>
+        </div>
+        <div class="dialog-foot"><span class="btn">Cancel</span><span class="btn primary" style="background:var(--destructive);border-color:var(--destructive);color:#fff">Remove from 7 and delete</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-label">phone</div>
+      <div class="dialog phone">
+        <div class="dialog-head"><div><p class="dialog-title">Delete this skill?</p><p class="dialog-desc">Removed from 7 coworkers. Can’t be undone.</p></div></div>
+        <div class="dialog-foot"><span class="btn">Cancel</span><span class="btn primary" style="background:var(--destructive);border-color:var(--destructive);color:#fff">Delete</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. COWORKER SKILLS PANEL -->
+  <h2 class="section">7 · A library skill in a coworker’s own skills panel</h2>
+  <p class="section-note">Company skills are read-only on the coworker: no edit, no raw delete. “Unlink” goes through the library so the link row and the engine stay in step.</p>
+  <div class="frames">
+    <div>
+      <div class="frame-label">desktop</div>
+      <div class="dialog" style="width:560px">
+        <div class="dialog-head"><div><p class="dialog-title">Delivery PM · skills</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="rows">
+            <div class="row"><span class="ico">📄</span><div class="row-main"><div class="row-title">Write a status report <span class="badge ok" style="margin-left:6px">Company</span></div><div class="row-meta">Read-only · revision 4</div></div><span class="btn sm">Open in library</span><span class="btn sm">Unlink</span></div>
+            <div class="row"><span class="ico">✉️</span><div class="row-main"><div class="row-title">Draft a client email <span class="badge ok" style="margin-left:6px">Company</span></div><div class="row-meta">Read-only · syncing r3 → r4</div></div><span class="btn sm">⋯</span></div>
+            <div class="row"><span class="ico">🧩</span><div class="row-main"><div class="row-title">Northwind glossary</div><div class="row-meta">Written by this coworker</div></div><span class="btn sm">Edit</span><span class="btn sm danger">Delete</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-label">phone</div>
+      <div class="dialog phone">
+        <div class="dialog-head"><div><p class="dialog-title">Delivery PM · skills</p></div><span class="dialog-x">✕</span></div>
+        <div class="dialog-body">
+          <div class="rows">
+            <div class="row"><div class="row-main"><div class="row-title">Write a status report</div><div class="row-meta"><span class="badge ok">Company</span> read-only</div></div><span class="btn sm">⋯</span></div>
+            <div class="row"><div class="row-main"><div class="row-title">Northwind glossary</div><div class="row-meta">Own skill</div></div><span class="btn sm">⋯</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
