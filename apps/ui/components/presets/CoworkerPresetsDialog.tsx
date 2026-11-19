@@ -2,6 +2,7 @@
 
 import { listLibrarySkillsAction } from '@/app/api/_actions/library-skill.actions'
 import { getPresetStoreAction, type PresetStoreView } from '@/app/api/_actions/preset.actions'
+import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog'
 import { PanelDialogContent } from '@/components/dialogs/PanelDialogContent'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,6 +12,7 @@ import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { BuildCoworkerPage } from './library/BuildCoworkerPage'
 import type { EditorFile } from './library/editor-files'
 import { LibrarySkillDetailPage } from './library/LibrarySkillDetailPage'
 import { LibrarySkillEditorPage } from './library/LibrarySkillEditorPage'
@@ -23,13 +25,15 @@ import { TeamPresetFormPage } from './TeamPresetFormPage'
 
 // The Coworkers Store: saved coworker definitions as cards, the teams made of them, and the two
 // ways out — one hire from a coworker's page, or a whole project from the wizard.
-type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string } | { kind: 'skill-new' } | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null }
+type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string } | { kind: 'skill-new' } | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null } | { kind: 'build' }
 
 export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const [page, setPage] = useState<Page>({ kind: 'list' })
     const [store, setStore] = useState<PresetStoreView | null>(null)
     const [library, setLibrary] = useState<StoreLibrary | null>(null)
     const libraryFailedRef = useRef(false)
+    const pageDirtyRef = useRef(false)
+    const [confirmingClose, setConfirmingClose] = useState(false)
     const focus = useWorkspaceSettingsStore(s => s.focus)
     const clearFocus = useWorkspaceSettingsStore(s => s.clearFocus)
 
@@ -67,11 +71,19 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
 
     const toList = () => setPage({ kind: 'list' })
     const close = () => onOpenChange(false)
+    const reportPageDirty = useCallback((dirty: boolean) => {
+        pageDirtyRef.current = dirty
+    }, [])
+    // Closing the store with X, Escape or a click outside would drop the editor's or builder's input.
+    const changeOpen = (next: boolean) => {
+        if (!next && pageDirtyRef.current) return setConfirmingClose(true)
+        onOpenChange(next)
+    }
     const preset = page.kind === 'detail' ? (store?.presets.find(candidate => candidate.id === page.presetId) ?? null) : null
     const team = page.kind === 'project' || page.kind === 'team-form' ? (store?.teams.find(candidate => candidate.id === page.teamId) ?? null) : null
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={changeOpen}>
             <PanelDialogContent className="sm:h-[min(52rem,88dvh)] sm:max-w-5xl">
                 <DialogHeader className="border-b px-4 py-4">
                     <div className="flex flex-wrap items-center gap-3">
@@ -122,13 +134,27 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                                     await loadLibrary()
                                     setPage({ kind: 'skill', skillId })
                                 }}
+                                onDirtyChange={reportPageDirty}
                             />
+                        ) : page.kind === 'build' ? (
+                            <BuildCoworkerPage library={library} onBack={toList} onHired={close} onDirtyChange={reportPageDirty} />
                         ) : (
-                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} />
+                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={() => setPage({ kind: 'build' })} />
                         )}
                     </PanelSteps>
                 </div>
             </PanelDialogContent>
+            <ConfirmDialog
+                open={confirmingClose}
+                onOpenChange={setConfirmingClose}
+                title="Discard your changes?"
+                description="Nothing you typed on this page has been saved. Closing the store drops it."
+                confirmLabel="Discard"
+                onConfirm={() => {
+                    pageDirtyRef.current = false
+                    onOpenChange(false)
+                }}
+            />
         </Dialog>
     )
 }
@@ -147,5 +173,6 @@ function pageKey(page: Page): string {
     if (page.kind === 'skill') return `skill-${page.skillId}`
     if (page.kind === 'skill-new') return 'skill-new'
     if (page.kind === 'skill-editor') return `skill-editor-${page.skillId ?? 'new'}`
+    if (page.kind === 'build') return 'build'
     return 'list'
 }

@@ -7,23 +7,19 @@ import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/ui/field'
-import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { PanelRow } from '@/components/ui/panel-row'
 import { Textarea } from '@/components/ui/textarea'
-import { listCatalogServicesAction } from '@/app/api/_actions/services.actions'
-import type { ServiceSearchResult } from '@/lib/services/types'
-import { useCatalogServices } from '@/hooks/useCatalogServices'
 import { ChevronLeftIcon } from '@/lib/icons'
 import { slugOf } from '@/lib/presets/naming'
 import { parseSkillMeta } from '@/lib/presets/skill-markdown'
 import type { AuthoredRoutine, AuthoredSkill, KnowledgeDoc, PresetQuestion } from '@/lib/presets/types'
 import { isTextSkillFile, readSkillFolders } from '@/lib/skills/folder-import'
-import { serviceIconProps } from '@/lib/services/icons'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { guarded } from './action-guard'
+import { ConnectorPicker } from './ConnectorPicker'
 import { PresetHireDialog } from './PresetHireDialog'
 import { nextPresetIcon, presetGlyph } from './preset-icons'
 import { TagsEditor } from './TagsEditor'
@@ -630,18 +626,6 @@ function KnowledgeSection({ preset, reload }: { preset: CoworkerPresetView; relo
 // The apps the preset assigns: added from the catalog here, marked "needs setup" on each hire so
 // its own card asks for the keys. Never credentials.
 function AppsSection({ preset, reload }: { preset: CoworkerPresetView; reload: () => Promise<void> }) {
-    const { resolved } = useCatalogServices(preset.connectorSlugs)
-    const [picking, setPicking] = useState(false)
-    const [query, setQuery] = useState('')
-    const [catalog, setCatalog] = useState<ServiceSearchResult[] | null>(null)
-
-    useEffect(() => {
-        if (!picking || catalog) return
-        listCatalogServicesAction({ limit: 400 })
-            .then(setCatalog)
-            .catch(() => toast.error('The app catalog did not load.'))
-    }, [picking, catalog])
-
     const save = async (connectorSlugs: string[]) => {
         const result = await guarded(() => updatePresetAction({ presetId: preset.id, connectorSlugs }))
         if (!result) return
@@ -649,52 +633,9 @@ function AppsSection({ preset, reload }: { preset: CoworkerPresetView; reload: (
         await reload()
     }
 
-    const matches = (catalog ?? [])
-        .filter(service => !preset.connectorSlugs.includes(service.slug))
-        .filter(service => !query.trim() || `${service.name} ${service.slug} ${service.category}`.toLowerCase().includes(query.trim().toLowerCase()))
-        .slice(0, 6)
-
     return (
-        <Group title="Apps" addMenu={<AddButtonInline label="Add app" onClick={() => setPicking(!picking)} />}>
-            {preset.connectorSlugs.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                    {preset.connectorSlugs.map(slug => (
-                        <button key={slug} type="button" title={`Remove ${resolved.get(slug)?.name ?? slug}`} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs hover:border-foreground/30" onClick={() => save(preset.connectorSlugs.filter(other => other !== slug))}>
-                            <Icon {...serviceIconProps(resolved.get(slug)?.icon ?? null, 'productivity')} size="xs" />
-                            {resolved.get(slug)?.name ?? slug}
-                            <span className="text-muted-foreground">✕</span>
-                        </button>
-                    ))}
-                </div>
-            )}
-            {preset.connectorSlugs.length === 0 && !picking && <p className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">No app assigned. Add one and every hire asks for its keys on its own card — credentials never enter the preset.</p>}
-            {picking && (
-                <div aria-label="App catalog results" className="flex flex-col gap-1.5 rounded-md border p-3">
-                    <Input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="Search the catalog — GitHub, Notion, Stripe…" className="h-8 text-xs" aria-label="Search apps" />
-                    {catalog === null ? (
-                        <p className="px-1 py-2 text-xs text-muted-foreground">Loading the catalog…</p>
-                    ) : matches.length === 0 ? (
-                        <p className="px-1 py-2 text-xs text-muted-foreground">Nothing matches.</p>
-                    ) : (
-                        matches.map(service => (
-                            <button
-                                key={service.slug}
-                                type="button"
-                                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
-                                onClick={() => {
-                                    setPicking(false)
-                                    setQuery('')
-                                    void save([...preset.connectorSlugs, service.slug])
-                                }}
-                            >
-                                <Icon {...serviceIconProps(service.icon, 'productivity')} size="xs" />
-                                <span className="font-medium">{service.name}</span>
-                                <span className="truncate text-muted-foreground">{service.summary}</span>
-                            </button>
-                        ))
-                    )}
-                </div>
-            )}
+        <Group title="Apps">
+            <ConnectorPicker value={preset.connectorSlugs} onChange={save} emptyHint="No app assigned. Add one and every hire asks for its keys on its own card — credentials never enter the preset." />
             <p className="text-xs text-muted-foreground">Assigned, not set up: a hire that needs one of these asks for its keys on its own card.{preset.captured ? ' Apps inside the capture come along regardless; removing one here does not strip it from the archive.' : ''}</p>
         </Group>
     )

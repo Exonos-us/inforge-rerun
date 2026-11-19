@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useBoardStore } from '@/stores/board.store'
 import { useSession } from '@/supabase/session/SessionProvider'
@@ -14,11 +13,11 @@ import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { guarded } from './action-guard'
+import { BoxSelect } from './BoxSelect'
 
 // One hire into an existing Box, as a dialog on the preset's Hire button: name it, find it a Box,
 // answer the preset's questions, done. The answers become the hire's first memories.
 export function PresetHireDialog({ preset, onHired, children }: { preset: CoworkerPresetView; onHired: () => void; children: ReactNode }) {
-    const spaces = useBoardStore(state => state.spaces)
     const { workspace } = useSession()
     const [open, setOpen] = useState(false)
     const [spaceId, setSpaceId] = useState<string>('')
@@ -64,18 +63,7 @@ export function PresetHireDialog({ preset, onHired, children }: { preset: Cowork
                         <Input id="hire-name" value={name} onChange={e => setName(e.target.value)} />
                     </Field>
                     <Field label="Into Box" htmlFor="hire-space">
-                        <Select value={spaceId} onValueChange={setSpaceId}>
-                            <SelectTrigger id="hire-space" className="w-full">
-                                <SelectValue placeholder="Pick a Box" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {spaces.map(space => (
-                                    <SelectItem key={space.id} value={space.id}>
-                                        {space.name?.trim() || 'Unnamed Box'}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                        <BoxSelect id="hire-space" value={spaceId} onChange={setSpaceId} />
                     </Field>
                     {preset.questions.map(question => (
                         <Field key={question.key} label={question.question} htmlFor={`hire-${question.key}`}>

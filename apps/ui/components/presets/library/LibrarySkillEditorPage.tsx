@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon, FileTextIcon, TriangleAlertIcon } from '@/lib/icons'
 import { readLooseSkillFiles, readSkillFolderFiles } from '@/lib/skills/folder-import'
 import { EmptyState, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@rerun/ui/primitives'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 
 import { addEmptyEditorFile, checkedPath, editorFileBytes, fromEditableFiles, fromFolderFiles, MAX_SKILL_FOLDER_BYTES, mergeEditorFiles, renameEditorFile, SKILL_MD, toSaveForm, withFrontmatter, type EditorFile } from './editor-files'
 import { LibrarySkillDetailsTab, readSkillMeta } from './LibrarySkillDetailsTab'
@@ -27,6 +27,7 @@ type LibrarySkillEditorPageProps = {
     seed: EditorFile[] | null
     onBack: () => void
     onSaved: (skillId: string) => Promise<void>
+    onDirtyChange: (dirty: boolean) => void
 }
 
 function failure(err: unknown): string {
@@ -41,7 +42,7 @@ async function filesFromDisk(list: FileList, asFolder: boolean): Promise<EditorF
 
 const skillText = (files: EditorFile[]) => files.find(file => file.path === SKILL_MD)?.text ?? null
 
-export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: LibrarySkillEditorPageProps) {
+export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved, onDirtyChange }: LibrarySkillEditorPageProps) {
     const [load, setLoad] = useState<Load>(skillId ? { status: 'loading' } : { status: 'ready' })
     const [draft, setDraft] = useState<Draft>(() => ({ files: seed ?? [], meta: readSkillMeta(seed ?? []), tags: [], revision: 0, linkedCoworkers: 0 }))
     const [selected, setSelected] = useState(SKILL_MD)
@@ -66,6 +67,12 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
             current = false
         }
     }, [skillId])
+
+    // A layout effect: the store reads it on the very next keypress, Escape included.
+    useLayoutEffect(() => {
+        onDirtyChange(dirty)
+        return () => onDirtyChange(false)
+    }, [dirty, onDirtyChange])
 
     const isNew = skillId === null
     const title = isNew ? 'New skill' : 'Edit skill'
