@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { link, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { create } from 'tar'
 import { describe, expect, it } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
+import { MAX_SKILL_FILE_BYTES } from '@rerun/contracts'
 
 import { packSkill, readSkillArchive, toEditableFiles, zipToSkillFiles, type SkillFile } from './archive'
 
@@ -12,13 +14,14 @@ const text = (path: string, content: string, executable = false): SkillFile => (
 
 // packSkill validates what it packs, so an archive packSkill would refuse is built raw, the way the
 // engine's GET /archive builds one.
-async function rawArchive(files: Record<string, string>): Promise<Uint8Array> {
+async function rawArchive(files: Record<string, string>, extras?: (dir: string) => Promise<void>): Promise<Uint8Array> {
     const dir = await mkdtemp(join(tmpdir(), 'raw-skill-'))
     try {
         for (const [path, content] of Object.entries(files)) {
             await mkdir(dirname(join(dir, path)), { recursive: true })
             await writeFile(join(dir, path), content)
         }
+        await extras?.(dir)
         const chunks: Buffer[] = []
         for await (const chunk of create({ gzip: true, cwd: dir, portable: true }, await readdir(dir)) as unknown as AsyncIterable<Buffer>) chunks.push(chunk)
         return new Uint8Array(Buffer.concat(chunks))
@@ -56,6 +59,28 @@ describe('packSkill and readSkillArchive', () => {
         await expect(readSkillArchive(archive)).rejects.toThrow(/SKILL\.md/)
     })
 
+    it('refuses a symlink and a hardlink entry', async () => {
+        const symlinked = await rawArchive({ 'SKILL.md': SKILL_MD }, dir => symlink('SKILL.md', join(dir, 'alias.md')))
+        await expect(readSkillArchive(symlinked)).rejects.toThrow(/only files and folders/)
+        const hardlinked = await rawArchive({ 'SKILL.md': SKILL_MD }, dir => link(join(dir, 'SKILL.md'), join(dir, 'twin.md')))
+        await expect(readSkillArchive(hardlinked)).rejects.toThrow(/only files and folders|appears twice/)
+    })
+
+    it('refuses a file over the size limit', async () => {
+        const archive = await rawArchive({ 'SKILL.md': SKILL_MD, 'big.bin': randomBytes(MAX_SKILL_FILE_BYTES).toString('hex').slice(0, MAX_SKILL_FILE_BYTES + 1) })
+        await expect(readSkillArchive(archive)).rejects.toThrow(/too large/)
+    })
+
+    it('refuses two top folders that each hold a SKILL.md when stripping', async () => {
+        const archive = await rawArchive({ 'a/SKILL.md': SKILL_MD, 'b/SKILL.md': SKILL_MD })
+        await expect(readSkillArchive(archive, { stripTopFolder: true })).rejects.toThrow(/appears twice/)
+    })
+
+    it('packs the same files to the same bytes', async () => {
+        const files = [text('SKILL.md', SKILL_MD), text('b/two.md', '2'), text('a/one.md', '1')]
+        expect(await packSkill(files)).toEqual(await packSkill([...files].reverse()))
+    })
+
     it('refuses to pack a folder without SKILL.md at its root', async () => {
         await expect(packSkill([text('notes.md', 'n')])).rejects.toThrow(/SKILL\.md/)
     })
@@ -74,6 +99,11 @@ describe('zipToSkillFiles', () => {
             ['notes.md', false],
             ['run.sh', true],
         ])
+    })
+
+    it('refuses an entry whose header claims more than the file limit, without inflating it', () => {
+        const zip = zipSync({ 'SKILL.md': strToU8(SKILL_MD), 'big.bin': new Uint8Array(MAX_SKILL_FILE_BYTES + 1) })
+        expect(() => zipToSkillFiles(zip)).toThrow(/too large/)
     })
 
     it('reads a zip with SKILL.md at its root as it is', () => {

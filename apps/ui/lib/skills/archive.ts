@@ -38,15 +38,18 @@ async function withTempDir<T>(work: (dir: string) => Promise<T>): Promise<T> {
 export async function packSkill(files: SkillFile[]): Promise<Uint8Array<ArrayBuffer>> {
     validateSkillFiles(files)
     return withTempDir(async dir => {
+        const folders = new Set<string>()
         for (const file of files) {
             const target = resolve(dir, file.path)
             await mkdir(dirname(target), { recursive: true })
+            for (let folder = dirname(target); folder !== dir; folder = dirname(folder)) folders.add(folder)
             await writeFile(target, file.bytes)
             await chmod(target, file.executable ? 0o755 : 0o644)
         }
-        const roots = [...new Set(files.map(file => normalizeSkillArchivePath(file.path).split('/')[0]))].sort()
+        for (const folder of folders) await chmod(folder, 0o755)
+        const paths = files.map(file => normalizeSkillArchivePath(file.path)).sort()
         const chunks: Buffer[] = []
-        for await (const chunk of create({ gzip: true, cwd: dir, portable: true }, roots) as unknown as AsyncIterable<Buffer>) chunks.push(chunk)
+        for await (const chunk of create({ gzip: true, cwd: dir, portable: true, mtime: new Date(0) }, paths) as unknown as AsyncIterable<Buffer>) chunks.push(chunk)
         return new Uint8Array(Buffer.concat(chunks))
     })
 }
@@ -79,10 +82,12 @@ export async function readSkillArchive(archive: Uint8Array, options: { stripTopF
             filter: (path, entry) => {
                 if (refusal) return false
                 const stripped = options.stripTopFolder ? path.split('/').slice(1).join('/') : path
-                if (!stripped) return true
-                const error = tally.add({ path: stripped, type: 'type' in entry ? entry.type : 'File', size: entry.size })
+                const type = 'type' in entry ? entry.type : 'File'
+                const error = tally.add({ path: stripped, type, size: entry.size })
                 if (error) refusal = error
-                return !error
+                if (error) return false
+                if ('type' in entry) entry.mode = type === 'Directory' || ((entry.mode ?? 0) & 0o111) ? 0o755 : 0o644
+                return stripped !== ''
             },
         })
         const error = refusal ?? tally.finish()
@@ -105,7 +110,17 @@ export async function readSkillArchive(archive: Uint8Array, options: { stripTopF
 
 // A zip from someone's laptop usually wraps the skill in one folder named after it.
 export function zipToSkillFiles(zip: Uint8Array): SkillFile[] {
-    const entries = Object.entries(unzipSync(zip)).filter(([path]) => !path.endsWith('/') && !path.split('/').some(part => part === '__MACOSX' || part === '.DS_Store'))
+    const tally = createSkillArchiveTally()
+    // fflate allocates each entry at the size its header claims, so the limits are checked before inflating.
+    const unzipped = unzipSync(zip, {
+        filter: ({ name, originalSize }) => {
+            if (name.endsWith('/') || name.split('/').some(part => part === '__MACOSX' || part === '.DS_Store')) return false
+            const error = tally.add({ path: name, type: 'File', size: originalSize })
+            if (error) throw new Error(error)
+            return true
+        },
+    })
+    const entries = Object.entries(unzipped)
     const tops = new Set(entries.map(([path]) => path.split('/')[0]))
     const single = tops.size === 1 ? [...tops][0] : null
     const strip = single && entries.some(([path]) => path === `${single}/${SKILL_ARCHIVE_ROOT_FILE}`) ? `${single}/` : ''
