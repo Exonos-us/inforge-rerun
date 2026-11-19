@@ -5,9 +5,8 @@ import { create, extract } from 'tar'
 import { unzipSync } from 'fflate'
 import { createSkillArchiveTally, normalizeSkillArchivePath, SKILL_ARCHIVE_ROOT_FILE } from '@rerun/contracts'
 import { parseSkillMeta, skillMarkdownBody } from '@/lib/presets/skill-markdown'
+import { looksExecutable } from '@/lib/skills/folder-import'
 
-const SHEBANG = [0x23, 0x21]
-const looksExecutable = (bytes: Uint8Array) => bytes[0] === SHEBANG[0] && bytes[1] === SHEBANG[1]
 
 // Uint8Array<ArrayBuffer>, not the default ArrayBufferLike: that is what fetch accepts as a body.
 export type SkillFile = { path: string; bytes: Uint8Array<ArrayBuffer>; executable: boolean }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_SKILL_FILE_BYTES, MAX_SKILL_REFERENCE_FILES, readSkillFolders } from './folder-import'
+import { MAX_SKILL_FILE_BYTES, MAX_SKILL_REFERENCE_FILES, readSkillFolderFiles, readSkillFolders } from './folder-import'
 
 function fakeFile(path: string, content: string): File {
     const file = new File([content], path.split('/').pop()!, { type: 'text/markdown' })
@@ -81,5 +81,22 @@ describe('readSkillFolders', () => {
     it('refuses more than 200 text references', async () => {
         const files = Array.from({ length: MAX_SKILL_REFERENCE_FILES + 1 }, (_, i) => fakeFile(`crowded/references/${i}.txt`, 'x'))
         await expect(readSkillFolders([fakeFile('crowded/SKILL.md', skillMarkdown), ...files])).rejects.toThrow('too many reference files')
+    })
+})
+
+describe('readSkillFolderFiles', () => {
+    it('keeps every file of the folder, binaries included, relative to the skill root', async () => {
+        const files = [
+            fakeFile('weekly/SKILL.md', '---\nname: Weekly\n---\nbody'),
+            fakeFile('weekly/run.sh', '#!/bin/sh\n'),
+            new File([new Uint8Array([0x89, 0x50])], 'logo.png'),
+        ]
+        Object.defineProperty(files[2], 'webkitRelativePath', { value: 'weekly/assets/logo.png' })
+        const read = await readSkillFolderFiles(files)
+        expect(read.map(file => [file.path, file.executable]).sort()).toEqual([
+            ['SKILL.md', false],
+            ['assets/logo.png', false],
+            ['run.sh', true],
+        ])
     })
 })

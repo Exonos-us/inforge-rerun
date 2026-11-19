@@ -4,10 +4,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 // The public counterpart of this helper is lib/images/upload.ts. Here the bucket is created
 // private and no public URL is ever handed back: reaching an object takes the service-role
 // client or a signed URL, so the stored path is not itself a capability.
-export async function uploadPrivateFile(supabase: SupabaseClient<Database>, bucket: string, path: string, body: Blob | ArrayBuffer | Uint8Array, contentType: string): Promise<string> {
+export async function uploadPrivateFile(supabase: SupabaseClient<Database>, bucket: string, path: string, body: Blob | ArrayBuffer | Uint8Array, contentType: string, options: { upsert?: boolean } = {}): Promise<string> {
     await supabase.storage.createBucket(bucket, { public: false }).catch(() => {})
 
-    const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType, upsert: true })
+    const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType, upsert: options.upsert ?? true })
     if (error) throw new Error(error.message)
 
     return path

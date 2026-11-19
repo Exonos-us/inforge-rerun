@@ -15,6 +15,7 @@ import {
     ENGINE_CAPABILITY_FILES_STREAM,
     ENGINE_CAPABILITY_FOREMAN_FILES,
     ENGINE_CAPABILITY_SCHEDULE_RENAME,
+    ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT,
     ENGINE_CAPABILITY_SKILL_IMPORT_CREATE,
     engineDbGroupsSchema,
     engineRowUpdateResultSchema,
@@ -688,6 +689,10 @@ export async function supportsScheduleRename(conn: EngineConnection): Promise<bo
     return (await engineCapabilities(conn)).has(ENGINE_CAPABILITY_SCHEDULE_RENAME)
 }
 
+export async function supportsSkillArchivePut(conn: EngineConnection): Promise<boolean> {
+    return (await engineCapabilities(conn)).has(ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT)
+}
+
 export async function supportsSkillImportCreate(conn: EngineConnection): Promise<boolean> {
     return (await engineCapabilities(conn)).has(ENGINE_CAPABILITY_SKILL_IMPORT_CREATE)
 }
@@ -796,6 +801,19 @@ export async function importSkill(conn: EngineConnection, agentId: string, conte
 
 export function skillFilesBase(agentId: string, slug: string): string {
     return `/agents/${encodeURIComponent(agentId)}/skills/${encodeURIComponent(slug)}/files`
+}
+
+// Swaps the whole library skill folder on the engine in one rename. A rejected archive leaves the
+// previous folder exactly as it was, so a failed push never leaves half a skill.
+export async function putSkillArchive(conn: EngineConnection, agentId: string, slug: string, archive: Uint8Array<ArrayBuffer>): Promise<void> {
+    const res = await fetchEngine(`${conn.baseUrl}/agents/${encodeURIComponent(agentId)}/skills/${encodeURIComponent(slug)}/archive`, {
+        method: 'PUT',
+        headers: { ...buildHeaders(conn), 'Content-Type': 'application/gzip' },
+        body: new Blob([archive]),
+        // fetchEngine sets no timeout of its own; a 50 MB push gets the archive budget.
+        signal: AbortSignal.timeout(ARCHIVE_TIMEOUT_MS),
+    })
+    if (!res.ok) throw new EngineRequestError(parseEngineError(await res.text()) ?? `Failed to push skill ${slug}: ${res.status}`, res.status)
 }
 
 export async function fetchSkillArchive(conn: EngineConnection, agentId: string, slug: string): Promise<ArrayBuffer> {

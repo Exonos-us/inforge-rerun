@@ -56,13 +56,42 @@ async function readSkillAt(root: string, entries: Entry[]): Promise<SkillFolderI
     return { name, content: await skill.file.text(), files, skipped }
 }
 
-export async function readSkillFolders(fileList: FileList | File[]): Promise<SkillFolderImport[]> {
-    const entries = Array.from(fileList)
+function toEntries(fileList: FileList | File[]): Entry[] {
+    return Array.from(fileList)
         .map(file => ({ file, path: file.webkitRelativePath || file.name }))
         .filter(entry => entry.path && !entry.path.split('/').some(part => IGNORED_NAMES.has(part)))
+}
+
+export async function readSkillFolders(fileList: FileList | File[]): Promise<SkillFolderImport[]> {
+    const entries = toEntries(fileList)
 
     const roots = skillRoots(entries)
     if (!roots.length) throw new Error('No SKILL.md found in this folder')
 
     return Promise.all(roots.map(root => readSkillAt(root, entries)))
+}
+
+// A browser cannot read a file's mode, so a file starting with a shebang is taken as runnable. The
+// editor lets an admin change it either way.
+export function looksExecutable(bytes: Uint8Array): boolean {
+    return bytes[0] === 0x23 && bytes[1] === 0x21
+}
+
+export type SkillFolderFile = { path: string; bytes: Uint8Array<ArrayBuffer>; executable: boolean }
+
+// The library stores a skill as a whole folder, binaries included. One skill per upload: the first
+// SKILL.md root found, as the picker offers one folder at a time.
+export async function readSkillFolderFiles(fileList: FileList | File[]): Promise<SkillFolderFile[]> {
+    const entries = toEntries(fileList)
+    const [root] = skillRoots(entries)
+    if (root === undefined) throw new Error('No SKILL.md found in this folder')
+    const prefix = root ? `${root}/` : ''
+    return Promise.all(
+        entries
+            .filter(entry => entry.path.startsWith(prefix))
+            .map(async entry => {
+                const bytes = new Uint8Array(await entry.file.arrayBuffer())
+                return { path: entry.path.slice(prefix.length), bytes, executable: looksExecutable(bytes) }
+            })
+    )
 }
