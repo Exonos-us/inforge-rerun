@@ -2,7 +2,8 @@
 
 import { importSkillAction, listSkillsAction } from '@/app/api/_actions/agent.actions'
 import { setAgentSkillSummaries } from '@/hooks/useAgentSkillSummaries'
-import { SkillEditor } from '@/components/agent/skills/SkillEditor'
+import { LibrarySkillRowActions } from '@/components/agent/skills/LibrarySkillRowActions'
+import { SkillEditor, type SkillReadOnlyReason } from '@/components/agent/skills/SkillEditor'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { TooltipDisabledReason } from '@/components/ui/tooltip'
@@ -26,7 +27,17 @@ type AgentPanelSkillsProps = {
     onFocusConsumed?: () => void
 }
 
-type View = { mode: 'list' } | { mode: 'create' } | { mode: 'edit'; slug: string; readOnly: boolean }
+type View = { mode: 'list' } | { mode: 'create' } | { mode: 'edit'; slug: string; readOnlyReason?: SkillReadOnlyReason }
+
+function readOnlyReasonOf(skill: EngineSkillWithSource): SkillReadOnlyReason | undefined {
+    if (skill.library) return { kind: 'library', skillId: skill.library.skillId, linked: skill.library.linked }
+    if (skill.fromConnector) return { kind: 'app' }
+    return undefined
+}
+
+function editViewOf(skill: EngineSkillWithSource): View {
+    return { mode: 'edit', slug: skill.slug, readOnlyReason: readOnlyReasonOf(skill) }
+}
 
 export function AgentPanelSkills({ agentId, focusSlug, onFocusConsumed }: AgentPanelSkillsProps) {
     const [skills, setSkills] = useState<EngineSkillWithSource[]>([])
@@ -60,7 +71,7 @@ export function AgentPanelSkills({ agentId, focusSlug, onFocusConsumed }: AgentP
             requestedSlugRef.current = null
             consumeRequestedRef.current?.()
             const skill = list.find(s => s.slug === requested)
-            if (skill) setView({ mode: 'edit', slug: skill.slug, readOnly: skill.fromConnector })
+            if (skill) setView(editViewOf(skill))
             else toast.error('Skill not found', { description: requested })
         }
         setLoading(false)
@@ -157,7 +168,7 @@ export function AgentPanelSkills({ agentId, focusSlug, onFocusConsumed }: AgentP
                 <SkillEditor
                     agentId={agentId}
                     slug={view.mode === 'edit' ? view.slug : undefined}
-                    readOnly={view.mode === 'edit' ? view.readOnly : undefined}
+                    readOnlyReason={view.mode === 'edit' ? view.readOnlyReason : undefined}
                     onDone={() => { setView({ mode: 'list' }); load() }}
                     onBack={() => setView({ mode: 'list' })}
                 />
@@ -197,11 +208,18 @@ export function AgentPanelSkills({ agentId, focusSlug, onFocusConsumed }: AgentP
                             {skills.map(skill => (
                                 <PanelRow
                                     key={skill.slug}
-                                    onClick={() => setView({ mode: 'edit', slug: skill.slug, readOnly: skill.fromConnector })}
-                                    title={skill.name}
+                                    onClick={() => setView(editViewOf(skill))}
+                                    title={skill.library?.name ?? skill.name}
                                     description={skill.description}
+                                    footer={skill.library ? (skill.library.linked ? 'Company skill · read-only' : 'Company skill, no longer linked') : undefined}
+                                    actions={skill.library ? <LibrarySkillRowActions agentId={agentId} slug={skill.slug} library={skill.library} manageReason={manageReason} onChanged={load} /> : undefined}
                                     meta={
                                         <>
+                                            {skill.library?.linked && (
+                                                <Badge size="xs" tone="green" glow={false} className="font-medium">
+                                                    Company
+                                                </Badge>
+                                            )}
                                             {skill.files.length > 0 && (
                                                 <Badge size="xs" tone="neutral" glow={false} leading={<FileTextIcon className="size-2.5" />}>
                                                     {skill.files.length}

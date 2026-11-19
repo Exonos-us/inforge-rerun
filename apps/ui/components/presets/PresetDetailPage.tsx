@@ -20,7 +20,9 @@ import { toast } from 'sonner'
 
 import { guarded } from './action-guard'
 import { ConnectorPicker } from './ConnectorPicker'
+import { PresetLibrarySkillsPicker } from './library/PresetLibrarySkillsPicker'
 import { PresetHireDialog } from './PresetHireDialog'
+import type { StoreLibrary } from './PresetStoreList'
 import { nextPresetIcon, presetGlyph } from './preset-icons'
 import { TagsEditor } from './TagsEditor'
 
@@ -38,7 +40,7 @@ function draftOf(preset: CoworkerPresetView): Draft {
     return { name: preset.name, role: preset.role, description: preset.description, tags: preset.tags, soul: preset.soul ?? '' }
 }
 
-export function PresetDetailPage({ preset, onBack, reload, onHired }: { preset: CoworkerPresetView; onBack: () => void; reload: () => Promise<void>; onHired: () => void }) {
+export function PresetDetailPage({ preset, library, onBack, reload, onHired }: { preset: CoworkerPresetView; library: StoreLibrary | null; onBack: () => void; reload: () => Promise<void>; onHired: () => void }) {
     const scrollerRef = useRef<HTMLDivElement>(null)
     const [active, setActive] = useState<SectionId>('identity')
     const [draft, setDraft] = useState<Draft>(() => draftOf(preset))
@@ -74,7 +76,7 @@ export function PresetDetailPage({ preset, onBack, reload, onHired }: { preset: 
     const sections: { id: SectionId; label: string; count?: number }[] = [
         { id: 'identity', label: 'Identity' },
         { id: 'instructions', label: 'Instructions' },
-        { id: 'skills', label: 'Skills', count: preset.summary.skills.length + preset.authoredSkills.length },
+        { id: 'skills', label: 'Skills', count: preset.summary.skills.length + preset.authoredSkills.length + preset.librarySkillIds.length },
         { id: 'routines', label: 'Routines', count: preset.summary.schedules.length + preset.authoredRoutines.length },
         { id: 'apps', label: 'Apps', count: preset.connectorSlugs.length },
         { id: 'knowledge', label: 'Knowledge', count: preset.knowledgeDocs.length },
@@ -158,8 +160,9 @@ export function PresetDetailPage({ preset, onBack, reload, onHired }: { preset: 
                             <InstructionsSection preset={preset} draft={draft} onChange={setDraft} reload={reload} />
                         </section>
 
-                        <section data-section="skills" className="scroll-mt-2">
+                        <section data-section="skills" className="flex scroll-mt-2 flex-col gap-6">
                             <SkillsSection preset={preset} reload={reload} />
+                            <PresetLibrarySkillsPicker preset={preset} library={library} reload={reload} />
                         </section>
 
                         <section data-section="routines" className="scroll-mt-2">

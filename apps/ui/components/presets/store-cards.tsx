@@ -9,7 +9,7 @@ import { presetGlyph } from './preset-icons'
 import { StoreCard, TagRow } from './store-parts'
 
 export function CoworkerCard({ preset, onOpen }: { preset: CoworkerPresetView; onOpen: () => void }) {
-    const skills = preset.summary.skills.length
+    const skills = preset.summary.skills.length + preset.authoredSkills.length + preset.librarySkillIds.length
     const routines = preset.summary.schedules.length
     const counts = [skills ? `${skills} skill${skills === 1 ? '' : 's'}` : null, routines ? `${routines} routine${routines === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')
 

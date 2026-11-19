@@ -221,7 +221,7 @@ function AgentCard({ agent, boxName, online, busy, onCapture }: { agent: IsoAgen
 }
 
 function PresetBaseCard({ preset, busy, onUse }: { preset: CoworkerPresetView; busy: string | null; onUse: () => void }) {
-    const skills = preset.summary.skills.length + preset.authoredSkills.length
+    const skills = preset.summary.skills.length + preset.authoredSkills.length + preset.librarySkillIds.length
     const routines = preset.summary.schedules.length + preset.authoredRoutines.length
     const counts = [skills ? `${skills} skill${skills === 1 ? '' : 's'}` : null, routines ? `${routines} routine${routines === 1 ? '' : 's'}` : null, preset.connectorSlugs.length ? `${preset.connectorSlugs.length} app${preset.connectorSlugs.length === 1 ? '' : 's'}` : null]
         .filter(Boolean)

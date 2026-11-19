@@ -63,8 +63,9 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
     useEffect(() => {
         if (!open) return
         // The board's "Start a project" button lands straight on the wizard; the menu entry on the front page.
-        setPage(focus?.page === 'start_project' ? { kind: 'project', teamId: null } : { kind: 'list' })
-        if (focus?.page) clearFocus()
+        setPage(focus?.librarySkillId ? { kind: 'skill', skillId: focus.librarySkillId } : focus?.page === 'start_project' ? { kind: 'project', teamId: null } : { kind: 'list' })
+        // Cleared whatever it asked for, or every later visit would land on the same page again.
+        if (focus) clearFocus()
         void load()
         // eslint-disable-next-line react-hooks/exhaustive-deps -- focus is read once at open, not re-acted on
     }, [open, load])
@@ -105,7 +106,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                 <div className="flex min-h-0 flex-1 flex-col">
                     <PanelSteps stepKey={pageKey(page)} depth={pageDepth(page)}>
                         {page.kind === 'detail' && preset ? (
-                            <PresetDetailPage preset={preset} onBack={toList} reload={load} onHired={close} />
+                            <PresetDetailPage preset={preset} library={library} onBack={toList} reload={load} onHired={close} />
                         ) : page.kind === 'project' && store ? (
                             <StartProjectPage key={page.teamId ?? 'blank'} store={store} team={team} onBack={toList} onDone={close} />
                         ) : page.kind === 'team-form' && store ? (

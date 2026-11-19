@@ -14,19 +14,23 @@ import { TooltipDisabledReason } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MarkdownTextarea } from '@/components/ui/markdown-textarea'
-import { DownloadIcon } from '@/lib/icons'
+import { DownloadIcon, StoreIcon } from '@/lib/icons'
 import { SkeletonRows } from '@/components/ui/skeleton'
+import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
 import { useCallback, useEffect, useState } from 'react'
+
+export type SkillReadOnlyReason = { kind: 'app' } | { kind: 'library'; skillId: string; linked: boolean }
 
 type SkillEditorProps = {
     agentId: string
     slug?: string
-    readOnly?: boolean
+    readOnlyReason?: SkillReadOnlyReason
     onDone: () => void
     onBack: () => void
 }
 
-export function SkillEditor({ agentId, slug, readOnly: readOnlyProp, onDone, onBack }: SkillEditorProps) {
+export function SkillEditor({ agentId, slug, readOnlyReason, onDone, onBack }: SkillEditorProps) {
+    const readOnlyProp = readOnlyReason !== undefined
     const isEdit = !!slug
     // Only an existing skill is sealed: writing a new one on a template's agent stays open, and an
     // empty form has nothing to hide anyway.
@@ -141,7 +145,7 @@ export function SkillEditor({ agentId, slug, readOnly: readOnlyProp, onDone, onB
                 </PanelEditorHeader>
                 <PanelEditorBody>
                     {error && <p className="text-xs text-destructive">{error}</p>}
-                    {readOnlyProp && <p className="text-xs text-muted-foreground">This skill is provided by an app and is managed automatically.</p>}
+                    {readOnlyReason && <ReadOnlyNotice reason={readOnlyReason} />}
                     <Input label="Name" helperText={isEdit && !readOnly ? "Name can't be changed (it sets the slug)." : undefined} hideRequired value={name} onChange={e => setName(e.target.value)} disabled={isEdit || readOnly} placeholder="Web Research" className="h-8 text-sm" />
                     <Input label="Description" hideRequired value={description} onChange={e => setDescription(e.target.value)} disabled={readOnly} placeholder="How to research a topic" className="h-8 text-sm" />
                     <TemplateContentLock locked={locked} subject="skills">
@@ -172,6 +176,20 @@ export function SkillEditor({ agentId, slug, readOnly: readOnlyProp, onDone, onB
                 )}
             </PanelEditorShell>
         </PanelSteps>
+    )
+}
+
+function ReadOnlyNotice({ reason }: { reason: SkillReadOnlyReason }) {
+    const openLibrarySkill = useWorkspaceSettingsStore(s => s.openLibrarySkill)
+    if (reason.kind === 'app') return <p className="text-xs text-muted-foreground">This skill is provided by an app and is managed automatically.</p>
+    if (!reason.linked) return <p className="text-xs text-muted-foreground">This company skill is no longer linked to the library. Remove it from the skills list.</p>
+    return (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2">
+            <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">This is a company skill. Edit it in the skill library; every coworker using it gets the change.</p>
+            <Button size="xs" variant="outline" onClick={() => openLibrarySkill(reason.skillId)}>
+                <StoreIcon /> Open in library
+            </Button>
+        </div>
     )
 }
 
