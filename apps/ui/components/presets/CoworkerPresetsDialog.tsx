@@ -11,7 +11,10 @@ import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
+import type { EditorFile } from './library/editor-files'
 import { LibrarySkillDetailPage } from './library/LibrarySkillDetailPage'
+import { LibrarySkillEditorPage } from './library/LibrarySkillEditorPage'
+import { LibrarySkillSourcePage } from './library/LibrarySkillSourcePage'
 import { PresetDetailPage } from './PresetDetailPage'
 import { PresetStoreList, type StoreLibrary } from './PresetStoreList'
 import { SaveCoworkerPage } from './SaveCoworkerPage'
@@ -20,7 +23,15 @@ import { TeamPresetFormPage } from './TeamPresetFormPage'
 
 // The Coworkers Store: saved coworker definitions as cards, the teams made of them, and the two
 // ways out — one hire from a coworker's page, or a whole project from the wizard.
-type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string }
+type Page =
+    | { kind: 'list' }
+    | { kind: 'detail'; presetId: string }
+    | { kind: 'project'; teamId: string | null }
+    | { kind: 'team-form'; teamId: string | null }
+    | { kind: 'save-coworker' }
+    | { kind: 'skill'; skillId: string }
+    | { kind: 'skill-new' }
+    | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null }
 
 export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const [page, setPage] = useState<Page>({ kind: 'list' })
@@ -84,7 +95,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                 </DialogHeader>
 
                 <div className="flex min-h-0 flex-1 flex-col">
-                    <PanelSteps stepKey={pageKey(page)} depth={page.kind === 'list' ? 0 : 1}>
+                    <PanelSteps stepKey={pageKey(page)} depth={pageDepth(page)}>
                         {page.kind === 'detail' && preset ? (
                             <PresetDetailPage preset={preset} onBack={toList} reload={load} onHired={close} />
                         ) : page.kind === 'project' && store ? (
@@ -94,7 +105,19 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                         ) : page.kind === 'save-coworker' ? (
                             <SaveCoworkerPage store={store} onBack={toList} onCreated={presetId => setPage({ kind: 'detail', presetId })} reload={load} />
                         ) : page.kind === 'skill' ? (
-                            <LibrarySkillDetailPage skillId={page.skillId} onBack={toList} reload={load} />
+                            <LibrarySkillDetailPage skillId={page.skillId} onBack={toList} reload={load} onEdit={skillId => setPage({ kind: 'skill-editor', skillId, seed: null })} />
+                        ) : page.kind === 'skill-new' ? (
+                            <LibrarySkillSourcePage onBack={toList} onSeed={seed => setPage({ kind: 'skill-editor', skillId: null, seed })} />
+                        ) : page.kind === 'skill-editor' ? (
+                            <LibrarySkillEditorPage
+                                skillId={page.skillId}
+                                seed={page.seed}
+                                onBack={() => setPage(page.skillId ? { kind: 'skill', skillId: page.skillId } : { kind: 'skill-new' })}
+                                onSaved={async skillId => {
+                                    await loadLibrary()
+                                    setPage({ kind: 'skill', skillId })
+                                }}
+                            />
                         ) : (
                             <PresetStoreList
                                 store={store}
@@ -105,6 +128,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                                 onNewCoworker={() => setPage({ kind: 'save-coworker' })}
                                 library={library}
                                 onOpenSkill={skillId => setPage({ kind: 'skill', skillId })}
+                                onNewSkill={() => setPage({ kind: 'skill-new' })}
                             />
                         )}
                     </PanelSteps>
@@ -114,11 +138,19 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
     )
 }
 
+function pageDepth(page: Page): number {
+    if (page.kind === 'list') return 0
+    if (page.kind === 'skill-editor') return 2
+    return 1
+}
+
 function pageKey(page: Page): string {
     if (page.kind === 'detail') return `detail-${page.presetId}`
     if (page.kind === 'project') return `project-${page.teamId ?? 'blank'}`
     if (page.kind === 'team-form') return `team-${page.teamId ?? 'new'}`
     if (page.kind === 'save-coworker') return 'save-coworker'
     if (page.kind === 'skill') return `skill-${page.skillId}`
+    if (page.kind === 'skill-new') return 'skill-new'
+    if (page.kind === 'skill-editor') return `skill-editor-${page.skillId ?? 'new'}`
     return 'list'
 }
