@@ -11,6 +11,7 @@ import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
+import { LibrarySkillDetailPage } from './library/LibrarySkillDetailPage'
 import { PresetDetailPage } from './PresetDetailPage'
 import { PresetStoreList, type StoreLibrary } from './PresetStoreList'
 import { SaveCoworkerPage } from './SaveCoworkerPage'
@@ -92,7 +93,9 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                             <TeamPresetFormPage store={store} team={team} onBack={toList} reload={load} />
                         ) : page.kind === 'save-coworker' ? (
                             <SaveCoworkerPage store={store} onBack={toList} onCreated={presetId => setPage({ kind: 'detail', presetId })} reload={load} />
-                        ) : page.kind === 'skill' ? null : (
+                        ) : page.kind === 'skill' ? (
+                            <LibrarySkillDetailPage skillId={page.skillId} onBack={toList} reload={load} />
+                        ) : (
                             <PresetStoreList
                                 store={store}
                                 onOpenPreset={presetId => setPage({ kind: 'detail', presetId })}
