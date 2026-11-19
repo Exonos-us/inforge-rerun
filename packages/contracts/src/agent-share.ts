@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AgentArchivePlan } from './agent-archive.js'
+import { isLibrarySkillPath, type AgentArchivePlan } from './agent-archive.js'
 import { templateAgentSchema, templateConnectorSchema } from './template.js'
 
 // A share link is a template capture without the marketplace: the same engine archive, uploaded
@@ -43,6 +43,7 @@ export function shareExcludePaths(plan: AgentArchivePlan, include: AgentShareInc
     return plan.files
         .filter(file => {
             if (file.flagged.length > 0) return true
+            if (isLibrarySkillPath(file.path)) return true
             if (file.path.startsWith(MEMORY_PREFIX)) return !include.memories
             if (file.path === AGENT_DB_PATH) return !include.database
             if (file.path === REGISTRY_PATH) return false

@@ -12,7 +12,7 @@ import { getSpaceConnection } from '@/app/api/_services/space.service'
 import { bindCoworker, connectionForWorkspace, invitePrivateChannelCreator, slackChannels } from '@/app/api/_services/slack.service'
 import { libraryLinksOfAgent, linkLibrarySkills } from '@/app/api/_services/library-skill.service'
 import { syncAgentLibrarySkills } from '@/app/api/_services/library-skill-sync.service'
-import { defaultExcludedPaths, isLibrarySkillSlug } from '@rerun/contracts'
+import { defaultExcludedPaths, librarySkillFolderPaths } from '@rerun/contracts'
 import { captureAgentArchive } from '@/lib/agents/capture-archive'
 import { createMemory, createSchedule, createSkill, getAgent, importSkill, makeDir, patchAgent, planAgentArchive, writeFileText } from '@/lib/engine/client'
 import { randomUuid } from '@/lib/random-uuid'
@@ -133,9 +133,7 @@ function presetArchivePath(workspaceId: number): string {
 // workspace/.rerun travels: it is how the copy knows its connectors.
 export function presetExcludedPaths(plan: Awaited<ReturnType<typeof planAgentArchive>>): string[] {
     const artifacts = plan.files.filter(file => file.path.startsWith('workspace/') && !file.path.startsWith('workspace/.rerun/')).map(file => file.path)
-    // A library skill is linked, not carried: the hire links it again from library_skill_ids.
-    const library = plan.files.filter(file => file.path.startsWith('skills/') && isLibrarySkillSlug(file.path.split('/')[1] ?? '')).map(file => file.path)
-    return [...new Set([...defaultExcludedPaths(plan), ...artifacts, ...library])]
+    return [...new Set([...defaultExcludedPaths(plan), ...artifacts, ...librarySkillFolderPaths(plan)])]
 }
 
 // Captures the agent's folder as it stands and keeps the editorial projection the store renders.
@@ -148,8 +146,7 @@ export async function saveAgentAsPreset(params: { workspaceId: number; agentId: 
     const connectorSkills = connectorSkillSlugs(await readRegistry(conn, engineAgentId))
     const supabase = createServiceRoleClient()
     const libraryLinks = await libraryLinksOfAgent(supabase, params.agentId)
-    const hidden = new Set([...connectorSkills, ...plan.skills.filter(skill => isLibrarySkillSlug(skill.slug)).map(skill => skill.slug)])
-    const projected = projectAgent(plan, 'preset', hidden)
+    const projected = projectAgent(plan, 'preset', connectorSkills)
     // The soul is stored on the row as well, so the store can show and edit it; at hire an edited
     // one is patched over what the archive carries.
     const detail = await getAgent(conn, engineAgentId).catch(() => null)

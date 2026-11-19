@@ -50,9 +50,48 @@ describe('library skills on a preset', () => {
         expect(mocks.syncAgentLibrarySkills).toHaveBeenCalledWith('agent-PM')
     })
 
+    it('reads only live library skills of the hiring workspace', async () => {
+        await hireFromPreset({ workspaceId: 7, actor, spaceId: 's1', roster: { presetId: 'p1', name: 'PM', icon: null }, answers: [] })
+
+        const [skillRead] = db.chainsOn('library_skills')
+        expect(skillRead).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ method: 'eq', args: ['workspace_id', 7] }),
+                expect.objectContaining({ method: 'is', args: ['deleting_at', null] }),
+                expect.objectContaining({ method: 'in', args: ['id', [SKILL_A, SKILL_GONE]] }),
+            ]),
+        )
+    })
+
+    it('a link that fails to write leaves the hire standing with a warning', async () => {
+        db = fakeSupabase((table, calls) => {
+            if (table === 'agent_library_skills' && calls.some(call => call.method === 'upsert')) return { data: null, error: { message: 'boom' } }
+            if (calls.some(call => ['insert', 'update', 'upsert', 'delete'].includes(call.method))) return { data: null, error: null }
+            if (table === 'coworker_presets') return { data: [presetRow] }
+            if (table === 'library_skills') return { data: [{ id: SKILL_A }] }
+            if (table === 'spaces') return { data: null }
+            if (table === 'agents') return { data: [{ id: 'agent-PM' }] }
+            return { data: [] }
+        })
+        mocks.createServiceRoleClient.mockReturnValue(db.client)
+
+        const outcome = await hireFromPreset({ workspaceId: 7, actor, spaceId: 's1', roster: { presetId: 'p1', name: 'PM', icon: null }, answers: [] })
+
+        expect(outcome.agents).toEqual([expect.objectContaining({ id: 'agent-PM' })])
+        expect(outcome.warnings).toContain('"PM" did not get its company skills yet: they arrive with the next sync.')
+        expect(mocks.syncAgentLibrarySkills).not.toHaveBeenCalled()
+    })
+
     it('a team hire links them for every member', async () => {
         await hireTeam({ workspaceId: 7, userId: 'u1', userEmail: null, actor, spaceName: 'Acme', roster: [{ presetId: 'p1', name: 'PM', icon: null }, { presetId: 'p1', name: 'PM2', icon: null }], channel: null, answers: [], clientId: null })
-        expect(db.writes('agent_library_skills')).toHaveLength(2)
+
+        const payloads = db.writes('agent_library_skills').map(write => write.payload)
+        expect(payloads).toEqual([
+            [expect.objectContaining({ agent_id: 'agent-PM', skill_id: SKILL_A })],
+            [expect.objectContaining({ agent_id: 'agent-PM2', skill_id: SKILL_A })],
+        ])
+        expect(mocks.syncAgentLibrarySkills).toHaveBeenCalledWith('agent-PM')
+        expect(mocks.syncAgentLibrarySkills).toHaveBeenCalledWith('agent-PM2')
     })
 
     it('a sync warning reaches the hire outcome without failing it', async () => {

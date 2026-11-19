@@ -2,6 +2,7 @@
 
 import { actorFromContext, assertAgentAccess, assertSpaceAccess } from '@/app/api/_auth/access'
 import { requireWorkspaceContext } from '@/app/api/_auth/ownership'
+import { liveLibrarySkillIds } from '@/app/api/_services/library-skill.service'
 import { linkProjectKnowledge } from '@/app/api/_services/project-knowledge.service'
 import { connectionForWorkspace } from '@/app/api/_services/slack.service'
 import {
@@ -23,7 +24,7 @@ import {
     type RosterEntry,
     type TeamPresetView,
 } from '@/app/api/_services/preset.service'
-import { MAX_PRESET_KNOWLEDGE_BYTES, MAX_PRESET_SKILLS_BYTES, type TeamPresetMember } from '@/lib/presets/types'
+import { librarySkillIdsFromRow, MAX_PRESET_KNOWLEDGE_BYTES, MAX_PRESET_SKILLS_BYTES, type TeamPresetMember } from '@/lib/presets/types'
 
 import type { ActionResult } from './space.actions'
 
@@ -108,6 +109,10 @@ export async function updatePresetAction(params: { presetId: string } & PresetPa
             if (JSON.stringify(patch.knowledge).length > MAX_PRESET_KNOWLEDGE_BYTES) return { ok: false, error: 'The knowledge is too heavy for a preset (2 MB in all). Give the big files to a hired coworker instead.' }
         }
         if (patch.connectorSlugs !== undefined) patch.connectorSlugs = [...new Set(patch.connectorSlugs.map(slug => slug.trim()).filter(Boolean))]
+        if (patch.librarySkillIds !== undefined) {
+            const wanted = [...new Set(librarySkillIdsFromRow.parse(patch.librarySkillIds))]
+            patch.librarySkillIds = await liveLibrarySkillIds(ctx.supabase, ctx.workspace.id, wanted)
+        }
         await updateCoworkerPreset(ctx.workspace.id, presetId, patch)
         return { ok: true }
     } catch (err) {

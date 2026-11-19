@@ -1,4 +1,4 @@
-import { agentArchiveMcpAuthSchema, agentArchiveRedactionSchema, type AgentArchivePlan, type TemplateAgent } from '@rerun/contracts'
+import { agentArchiveMcpAuthSchema, agentArchiveRedactionSchema, isLibrarySkillSlug, type AgentArchivePlan, type TemplateAgent } from '@rerun/contracts'
 import { z } from 'zod'
 import { randomUuid } from '@/lib/random-uuid'
 
@@ -74,8 +74,9 @@ export function projectAgent(plan: AgentArchivePlan, key: string, connectorSkill
         setupRequired: plan.setup.required,
         // Installing a connector writes its own skills into the agent folder, and the public card
         // already shows that connector's icon: listing "stripe-usage" under it says nothing more.
-        // The slug is the only join key back to the registry, and it stops here.
-        skills: plan.skills.filter(skill => !connectorSkills.has(skill.slug)).map(({ name, description }) => ({ name, description })),
+        // The slug is the only join key back to the registry, and it stops here. A company library
+        // skill never travels with a copy, so a card that listed it would promise what never arrives.
+        skills: plan.skills.filter(skill => !connectorSkills.has(skill.slug) && !isLibrarySkillSlug(skill.slug)).map(({ name, description }) => ({ name, description })),
         // A one-shot schedule has no cron expression and nothing to show on a public page.
         schedules: plan.schedules.filter(s => s.cron).map(s => ({ name: s.name, cron: s.cron as string })),
         // A webhook left switched off in the workshop is a draft, not a promise the page should

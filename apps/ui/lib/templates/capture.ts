@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isSetupAnswered, type AgentArchivePlan } from '@rerun/contracts'
+import { isLibrarySkillPath, isLibrarySkillSlug, isSetupAnswered, type AgentArchivePlan } from '@rerun/contracts'
 import type { Database } from '@/app/api/database.types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { patchAgent, planAgentArchive } from '@/lib/engine/client'
@@ -59,6 +59,18 @@ export async function listCaptureSources(supabase: SupabaseClient<Database>, wor
 
 export type AgentCapturePlan = AgentArchivePlan & { agentRowId: string }
 
+// The capture leaves company library skills out whatever the review says, so the review never
+// offers them: a row the author could tick would promise a file the archive never carries.
+export function withoutLibrarySkills(plan: AgentArchivePlan): AgentArchivePlan {
+    const files = plan.files.filter(file => !isLibrarySkillPath(file.path))
+    return {
+        ...plan,
+        files,
+        totalBytes: files.reduce((sum, file) => sum + file.bytes, 0),
+        skills: plan.skills.filter(skill => !isLibrarySkillSlug(skill.slug)),
+    }
+}
+
 export async function planCapture(supabase: SupabaseClient<Database>, spaceId: string, agentIds: string[]): Promise<AgentCapturePlan[]> {
     const conn = await getSpaceConnection(spaceId)
     const { data: agents } = await selectMany(supabase, 'agents', ['id', 'engine_agent_id'] as const, { id: { in: agentIds }, space_id: spaceId })
@@ -67,7 +79,7 @@ export async function planCapture(supabase: SupabaseClient<Database>, spaceId: s
     for (const agent of agents ?? []) {
         if (!agent.engine_agent_id) continue
         try {
-            plans.push({ ...(await planAgentArchive(conn, agent.engine_agent_id)), agentRowId: agent.id })
+            plans.push({ ...withoutLibrarySkills(await planAgentArchive(conn, agent.engine_agent_id)), agentRowId: agent.id })
         } catch (err) {
             throw isMissingRoute(err) ? new Error(STALE_EXPORT_HINT) : err
         }
@@ -135,7 +147,7 @@ export async function captureAgents(
             })
         }
 
-        const { plan, bytes } = await captureAgentArchive(conn, engineAgentId, selection.exclude)
+        const { plan, bytes, excluded } = await captureAgentArchive(conn, engineAgentId, selection.exclude)
 
         // A re-capture is matched on the source agent, not on its name: the editorial copy
         // written against that entry has to survive a rename.
@@ -159,7 +171,7 @@ export async function captureAgents(
             engineCommit: plan.engineCommit,
             capturedAt: new Date().toISOString(),
             strippedConfigKeys: plan.strippedConfigKeys,
-            excludedPaths: selection.exclude,
+            excludedPaths: excluded,
             envKeys: plan.envKeys,
             mcpAuth: plan.mcpAuth,
             redactions: plan.redactions,

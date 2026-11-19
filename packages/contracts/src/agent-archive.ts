@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { agentSetupSchema, providerSchema } from './agent.js'
+import { isLibrarySkillSlug } from './skill.js'
 import { triggerMethodSchema } from './trigger.js'
 
 // An agent is already a well-formed folder on the engine, so a template captures the folder
@@ -95,6 +96,17 @@ export type AgentArchivePlan = z.infer<typeof agentArchivePlanSchema>
 // review screen and the MCP capture must not disagree on how to read it.
 export function defaultExcludedPaths(plan: AgentArchivePlan): string[] {
     return plan.files.filter(file => file.defaultExcluded).map(file => file.path)
+}
+
+// A company library skill is linked, not owned: every archive other than a live link leaves its
+// folder behind, and the receiving side links it again from the library if it has the right to.
+export function isLibrarySkillPath(path: string): boolean {
+    const [root, slug] = path.split('/')
+    return root === 'skills' && slug !== undefined && isLibrarySkillSlug(slug)
+}
+
+export function librarySkillFolderPaths(plan: AgentArchivePlan): string[] {
+    return plan.files.filter(file => isLibrarySkillPath(file.path)).map(file => file.path)
 }
 
 // What the receiving engine did with an archive. The caller has just handed over a tarball it

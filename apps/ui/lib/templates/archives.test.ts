@@ -99,4 +99,18 @@ describe('projectAgent', () => {
         expect(agent.triggers).toEqual([{ name: 'Inbound', description: 'd', methods: ['POST'] }])
         expect(agent.setupRequired).toBe(true)
     })
+
+    it('never lists a company library skill on the public card', () => {
+        const agent = projectAgent(
+            plan({
+                skills: [
+                    { slug: 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11', name: 'Weekly status', description: '' },
+                    { slug: 'lib-checks', name: 'Lib checks', description: '' },
+                ],
+            }),
+            'scout',
+            new Set(),
+        )
+        expect(agent.skills).toEqual([{ name: 'Lib checks', description: '' }])
+    })
 })

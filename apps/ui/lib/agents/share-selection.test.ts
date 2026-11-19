@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_SHARE_INCLUDE_NONE, agentShareIncludeSchema, resolveShareInclude, shareContents, shareExcludePaths, type AgentArchivePlan } from '@rerun/contracts'
+import { AGENT_SHARE_INCLUDE_NONE, agentShareIncludeSchema, isLibrarySkillPath, resolveShareInclude, shareContents, shareExcludePaths, type AgentArchivePlan } from '@rerun/contracts'
 
 // The exclusion policy is the whole security argument of a share link: an agent leaves one person's
 // box for another's, and what the tarball carries is decided here and nowhere else.
@@ -66,6 +66,26 @@ describe('shareExcludePaths', () => {
         for (const path of ['SOUL.md', 'config.json', '.env', 'skills/writer/SKILL.md', 'schedules/weekly.md', 'triggers/inbound.md']) {
             expect(excluded).not.toContain(path)
         }
+    })
+})
+
+describe('shareExcludePaths and company library skills', () => {
+    const LIB = 'skills/lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11'
+    const withLibrary = { files: [entry(`${LIB}/SKILL.md`), entry(`${LIB}/scripts/run.sh`), entry('skills/lib-checks/SKILL.md'), entry('SOUL.md')] } as unknown as AgentArchivePlan
+
+    it('leaves a library skill folder behind whatever the switches say', () => {
+        for (const include of [ALL_OFF, ALL_ON]) {
+            expect(shareExcludePaths(withLibrary, include).sort()).toEqual([`${LIB}/SKILL.md`, `${LIB}/scripts/run.sh`].sort())
+        }
+    })
+})
+
+describe('isLibrarySkillPath', () => {
+    it('matches files under a lib-<uuid> skill folder only', () => {
+        expect(isLibrarySkillPath('skills/lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11/SKILL.md')).toBe(true)
+        expect(isLibrarySkillPath('skills/lib-checks/SKILL.md')).toBe(false)
+        expect(isLibrarySkillPath('workspace/skills/lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11/SKILL.md')).toBe(false)
+        expect(isLibrarySkillPath('skills')).toBe(false)
     })
 })
 
