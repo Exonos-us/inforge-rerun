@@ -5,6 +5,7 @@ import type { LibrarySkillLinkView, LinkState } from '@/app/api/_services/librar
 import { guarded } from '@/components/presets/action-guard'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useManageableSpaceIds } from '@/hooks/useBoxAccess'
 import { EllipsisIcon } from '@/lib/icons'
 import { useBoardStore } from '@/stores/board.store'
 import { AgentBuddy } from '@rerun/ui/iso-grid'
@@ -28,6 +29,7 @@ function linkBadge(link: LibrarySkillLinkView, revision: number): LinkBadge {
 
 export function LibrarySkillUsedBy({ skillId, revision, links, isAdmin, onChanged }: { skillId: string; revision: number; links: LibrarySkillLinkView[]; isAdmin: boolean; onChanged: () => Promise<void> }) {
     const spaces = useBoardStore(s => s.spaces)
+    const manageableSpaceIds = useManageableSpaceIds()
     const liveLinkCount = links.filter(link => link.state !== 'removing').length
     const [syncing, setSyncing] = useState(false)
     const [unlinking, setUnlinking] = useState<ReadonlySet<string>>(new Set())
@@ -83,7 +85,7 @@ export function LibrarySkillUsedBy({ skillId, revision, links, isAdmin, onChange
                                 <Badge size="xs" tone={badge.tone} glow={false} className="max-w-32 truncate">
                                     {badge.label}
                                 </Badge>
-                                {isAdmin && link.state !== 'removing' && (
+                                {(isAdmin || manageableSpaceIds.has(link.spaceId)) && link.state !== 'removing' && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
                                             <Button variant="ghost" size="icon-sm" aria-label={`More for ${link.agentName}`} loading={unlinking.has(link.agentId)}>
