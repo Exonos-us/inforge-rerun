@@ -689,8 +689,21 @@ export async function supportsScheduleRename(conn: EngineConnection): Promise<bo
     return (await engineCapabilities(conn)).has(ENGINE_CAPABILITY_SCHEDULE_RENAME)
 }
 
-export async function supportsSkillArchivePut(conn: EngineConnection): Promise<boolean> {
-    return (await engineCapabilities(conn)).has(ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT)
+export type SkillArchivePutSupport = 'supported' | 'missing' | 'unreachable'
+
+// Unlike the supports* gates, a box that does not answer is reported as such and never cached as a
+// box without capabilities: the library sync must tell an offline machine from an outdated one. An
+// empty cached set may be such a failure, so it is probed again.
+export async function probeSkillArchivePut(conn: EngineConnection): Promise<SkillArchivePutSupport> {
+    const cached = capabilityCache.get(conn.baseUrl)
+    if (cached && cached.caps.size > 0 && Date.now() - cached.at < CAPABILITIES_TTL_MS) return cached.caps.has(ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT) ? 'supported' : 'missing'
+    try {
+        const caps = new Set((await getEngineHealth(conn)).capabilities)
+        capabilityCache.set(conn.baseUrl, { caps, at: Date.now() })
+        return caps.has(ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT) ? 'supported' : 'missing'
+    } catch (err) {
+        return err instanceof EngineUnreachableError ? 'unreachable' : 'missing'
+    }
 }
 
 export async function supportsSkillImportCreate(conn: EngineConnection): Promise<boolean> {
