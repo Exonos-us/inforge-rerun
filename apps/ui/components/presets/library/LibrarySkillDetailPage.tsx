@@ -3,6 +3,8 @@
 import { getLibrarySkillAction } from '@/app/api/_actions/library-skill.actions'
 import type { LibrarySkillLinkView, LibrarySkillView } from '@/app/api/_services/library-skill.service'
 import { guarded } from '@/components/presets/action-guard'
+import { AddLibrarySkillDialog } from '@/components/presets/library/AddLibrarySkillDialog'
+import { DeleteLibrarySkillDialog } from '@/components/presets/library/DeleteLibrarySkillDialog'
 import { LibrarySkillFiles } from '@/components/presets/library/LibrarySkillFiles'
 import { LibrarySkillUsedBy } from '@/components/presets/library/LibrarySkillUsedBy'
 import { TagRow } from '@/components/presets/store-parts'
@@ -30,12 +32,12 @@ type LibrarySkillDetailPageProps = {
     onBack: () => void
     reload: () => Promise<void>
     onEdit?: (skillId: string) => void
-    onDelete?: (skill: LibrarySkillView) => void
-    onAddToCoworker?: (skill: LibrarySkillView) => void
+    onDeleted?: () => void
 }
 
-export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDelete, onAddToCoworker }: LibrarySkillDetailPageProps) {
+export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDeleted }: LibrarySkillDetailPageProps) {
     const [state, setState] = useState<State>({ status: 'loading' })
+    const [dialog, setDialog] = useState<'add' | 'delete' | null>(null)
 
     const load = useCallback(async () => setState(await fetchSkill(skillId)), [skillId])
 
@@ -81,15 +83,15 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
             tags={skill.tags}
             actions={
                 isAdmin &&
-                (onEdit || onDelete) && (
+                (onEdit || onDeleted) && (
                     <>
                         {onEdit && (
                             <Button size="sm" variant="outline" onClick={() => onEdit(skill.id)}>
                                 Edit
                             </Button>
                         )}
-                        {onDelete && (
-                            <Button size="sm" variant="destructive" onClick={() => onDelete(skill)}>
+                        {onDeleted && (
+                            <Button size="sm" variant="destructive" onClick={() => setDialog('delete')}>
                                 Delete
                             </Button>
                         )}
@@ -97,13 +99,13 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
                 )
             }
             footer={
-                onAddToCoworker && (
-                    <Button size="sm" className="max-sm:w-full" onClick={() => onAddToCoworker(skill)}>
-                        Add to a coworker…
-                    </Button>
-                )
+                <Button size="sm" className="max-sm:w-full" onClick={() => setDialog('add')}>
+                    Add to a coworker…
+                </Button>
             }
         >
+            <AddLibrarySkillDialog open={dialog === 'add'} onOpenChange={open => setDialog(open ? 'add' : null)} skill={skill} links={links} onAdded={refresh} />
+            {onDeleted && <DeleteLibrarySkillDialog open={dialog === 'delete'} onOpenChange={open => setDialog(open ? 'delete' : null)} skill={skill} links={links} onDeleted={onDeleted} />}
             <div className="flex flex-col gap-3 p-4">
                 {scripts.length > 0 && (
                     <Alert variant="warning" beam={false}>

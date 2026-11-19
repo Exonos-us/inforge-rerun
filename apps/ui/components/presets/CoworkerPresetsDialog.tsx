@@ -101,7 +101,16 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                         ) : page.kind === 'save-coworker' ? (
                             <SaveCoworkerPage store={store} onBack={toList} onCreated={presetId => setPage({ kind: 'detail', presetId })} reload={load} />
                         ) : page.kind === 'skill' ? (
-                            <LibrarySkillDetailPage skillId={page.skillId} onBack={toList} reload={load} onEdit={skillId => setPage({ kind: 'skill-editor', skillId, seed: null })} />
+                            <LibrarySkillDetailPage
+                                skillId={page.skillId}
+                                onBack={toList}
+                                reload={load}
+                                onEdit={skillId => setPage({ kind: 'skill-editor', skillId, seed: null })}
+                                onDeleted={() => {
+                                    toList()
+                                    void load()
+                                }}
+                            />
                         ) : page.kind === 'skill-new' ? (
                             <LibrarySkillSourcePage onBack={toList} onSeed={seed => setPage({ kind: 'skill-editor', skillId: null, seed })} />
                         ) : page.kind === 'skill-editor' ? (
