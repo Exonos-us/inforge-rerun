@@ -57,6 +57,7 @@ type Setup = {
     remaining?: Link[] | 'error'
     failRead?: 'agent_library_skills' | 'agents' | 'library_skills'
     failWrite?: string
+    presets?: { id: string; library_skill_ids: unknown }[] | 'error'
 }
 
 function eqArg(calls: readonly SupabaseCall[], column: string): unknown {
@@ -94,6 +95,7 @@ function setup(links: Link[], options: Setup = {}) {
             const agentId = eqArg(calls, 'agent_id')
             return { data: links.filter(link => (skillId === undefined || link.skill_id === skillId) && (agentId === undefined || link.agent_id === agentId)) }
         }
+        if (table === 'coworker_presets') return options.presets === 'error' ? READ_ERROR : { data: options.presets ?? [] }
         return undefined
     })
     mocks.createServiceRoleClient.mockReturnValue(db.client)
@@ -345,6 +347,27 @@ describe('syncLibrarySkill, finishing a delete', () => {
         setup([link('a', { synced_revision: 5 })], { skills: [deleting], remaining: [] })
         await syncLibrarySkill(SKILL.id)
         expect(mocks.deleteSkill).toHaveBeenCalled()
+    })
+
+    it('drops the deleted skill from the presets that carry it, and only from those', async () => {
+        const db = setup([], { skills: [deleting], presets: [{ id: 'p1', library_skill_ids: [SKILL.id, 'other'] }, { id: 'p2', library_skill_ids: ['other'] }] })
+        await syncLibrarySkill(SKILL.id)
+
+        const updates = db.writes('coworker_presets')
+        expect(updates).toHaveLength(1)
+        expect(updates[0].payload).toEqual({ library_skill_ids: ['other'] })
+        expect(filterOf(updates[0], 'eq')).toContainEqual(['id', 'p1'])
+        expect(db.writes('library_skills').some(write => write.method === 'delete')).toBe(true)
+    })
+
+    it('still deletes the skill when its presets cannot be cleaned', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const db = setup([], { skills: [deleting], presets: 'error' })
+        await syncLibrarySkill(SKILL.id)
+
+        expect(warn).toHaveBeenCalled()
+        expect(db.writes('library_skills').some(write => write.method === 'delete')).toBe(true)
+        warn.mockRestore()
     })
 
     it('keeps the skill while a link is left', async () => {

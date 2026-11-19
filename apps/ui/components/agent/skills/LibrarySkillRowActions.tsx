@@ -2,6 +2,7 @@
 
 import { removeOrphanLibrarySkillAction, unlinkLibrarySkillAction } from '@/app/api/_actions/library-skill.actions'
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog'
+import { guarded } from '@/components/presets/action-guard'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { TooltipDisabledReason } from '@/components/ui/tooltip'
@@ -28,8 +29,8 @@ export function LibrarySkillRowActions({ agentId, slug, library, manageReason, o
     const run = async (event: MouseEvent<HTMLButtonElement>) => {
         event.preventDefault()
         setPending(true)
-        const result = linked ? await unlinkLibrarySkillAction({ agentId, skillId }) : await removeOrphanLibrarySkillAction({ agentId, slug })
-        setPending(false)
+        const result = await guarded(() => (linked ? unlinkLibrarySkillAction({ agentId, skillId }) : removeOrphanLibrarySkillAction({ agentId, slug }))).finally(() => setPending(false))
+        if (!result) return
         if (!result.ok) {
             toast.error(result.error)
             return
@@ -79,6 +80,7 @@ export function LibrarySkillRowActions({ agentId, slug, library, manageReason, o
                     <DropdownMenuItem className="whitespace-nowrap" variant="destructive" disabled={!!manageReason} onSelect={() => setConfirming(true)}>
                         <Link2OffIcon /> Unlink
                     </DropdownMenuItem>
+                    {manageReason && <p className="max-w-56 px-2 pb-1.5 text-xs text-muted-foreground">{manageReason}</p>}
                 </DropdownMenuContent>
             </DropdownMenu>
             {confirmDialog}

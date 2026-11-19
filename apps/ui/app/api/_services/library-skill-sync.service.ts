@@ -215,7 +215,26 @@ async function finishDeleteIfDone(supabase: SupabaseClient<Database>, skill: Ski
     } catch {
         return
     }
+    await removeFromPresets(supabase, skill)
     await supabase.from('library_skills').delete().eq('id', skill.id)
+}
+
+async function removeFromPresets(supabase: SupabaseClient<Database>, skill: Skill): Promise<void> {
+    try {
+        const { data: presets, error } = await selectMany(supabase, 'coworker_presets', ['id', 'library_skill_ids'] as const, { workspace_id: skill.workspace_id })
+        if (error || !presets) throw new Error('read failed')
+        for (const preset of presets) {
+            const ids = Array.isArray(preset.library_skill_ids) ? preset.library_skill_ids : []
+            if (!ids.includes(skill.id)) continue
+            const { error: updateError } = await supabase
+                .from('coworker_presets')
+                .update<Database['public']['Tables']['coworker_presets']['Update']>({ library_skill_ids: ids.filter(id => id !== skill.id) })
+                .eq('id', preset.id)
+            if (updateError) throw new Error('update failed')
+        }
+    } catch {
+        console.warn(`Could not remove deleted library skill ${skill.id} from the coworker presets.`)
+    }
 }
 
 async function syncLinks(run: Run, links: Link[], skills: Map<string, Skill>): Promise<void> {

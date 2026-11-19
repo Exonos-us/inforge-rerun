@@ -24,6 +24,7 @@ import { PresetLibrarySkillsPicker } from './library/PresetLibrarySkillsPicker'
 import { PresetHireDialog } from './PresetHireDialog'
 import type { StoreLibrary } from './PresetStoreList'
 import { nextPresetIcon, presetGlyph } from './preset-icons'
+import { presetLibrarySkillCount, presetSkillCount } from './store-cards'
 import { TagsEditor } from './TagsEditor'
 
 // One coworker of the store, opened: a rail of sections on the left — a definition has many parts
@@ -76,7 +77,7 @@ export function PresetDetailPage({ preset, library, onBack, reload, onHired }: {
     const sections: { id: SectionId; label: string; count?: number }[] = [
         { id: 'identity', label: 'Identity' },
         { id: 'instructions', label: 'Instructions' },
-        { id: 'skills', label: 'Skills', count: preset.summary.skills.length + preset.authoredSkills.length + preset.librarySkillIds.length },
+        { id: 'skills', label: 'Skills', count: presetSkillCount(preset, library) },
         { id: 'routines', label: 'Routines', count: preset.summary.schedules.length + preset.authoredRoutines.length },
         { id: 'apps', label: 'Apps', count: preset.connectorSlugs.length },
         { id: 'knowledge', label: 'Knowledge', count: preset.knowledgeDocs.length },
@@ -161,7 +162,7 @@ export function PresetDetailPage({ preset, library, onBack, reload, onHired }: {
                         </section>
 
                         <section data-section="skills" className="flex scroll-mt-2 flex-col gap-6">
-                            <SkillsSection preset={preset} reload={reload} />
+                            <SkillsSection preset={preset} library={library} reload={reload} />
                             <PresetLibrarySkillsPicker preset={preset} library={library} reload={reload} />
                         </section>
 
@@ -246,7 +247,7 @@ function InstructionsSection({ preset, draft, onChange, reload }: { preset: Cowo
 // SKILL.md, alone or with its folder of reference files.
 type SkillForm = { index: number | null; name: string; description: string; body: string; files: { path: string; content: string }[] }
 
-function SkillsSection({ preset, reload }: { preset: CoworkerPresetView; reload: () => Promise<void> }) {
+function SkillsSection({ preset, library, reload }: { preset: CoworkerPresetView; library: StoreLibrary | null; reload: () => Promise<void> }) {
     const [form, setForm] = useState<SkillForm | null>(null)
     const [saving, setSaving] = useState(false)
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -376,7 +377,7 @@ function SkillsSection({ preset, reload }: { preset: CoworkerPresetView; reload:
             ))}
             {preset.summary.skills.length === 0 && preset.authoredSkills.length === 0 && !form && (
                 <p className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">
-                    No skill yet. Write one in the form, or upload it the Claude way — a SKILL.md alone, or its whole folder with reference files{preset.captured ? ' — beside what the capture carries' : ''}.
+                    {presetLibrarySkillCount(preset, library) > 0 ? 'No skill written on this coworker yet.' : 'No skill yet.'} Write one in the form, or upload it the Claude way — a SKILL.md alone, or its whole folder with reference files{preset.captured ? ' — beside what the capture carries' : ''}.
                 </p>
             )}
             {form && (

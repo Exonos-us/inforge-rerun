@@ -16,13 +16,15 @@ import { toast } from 'sonner'
 
 import { guarded } from './action-guard'
 import { presetGlyph } from './preset-icons'
+import type { StoreLibrary } from './PresetStoreList'
+import { presetSkillCount } from './store-cards'
 
 // A new coworker is born in the full editor, never in a lesser form. This page is one question —
 // what does it start from? — asked as three big choices; only the chosen one unfolds, searchable,
 // because a board can hold a hundred coworkers.
 type Mode = 'choose' | 'preset' | 'capture'
 
-export function SaveCoworkerPage({ store, onBack, onCreated, reload }: { store: PresetStoreView | null; onBack: () => void; onCreated: (presetId: string) => void; reload: () => Promise<void> }) {
+export function SaveCoworkerPage({ store, library = null, onBack, onCreated, reload }: { store: PresetStoreView | null; library?: StoreLibrary | null; onBack: () => void; onCreated: (presetId: string) => void; reload: () => Promise<void> }) {
     const agents = useBoardStore(s => s.agents)
     const spaces = useBoardStore(s => s.spaces)
     const online = useBoardStore(s => s.agentOnlineMap)
@@ -162,7 +164,7 @@ export function SaveCoworkerPage({ store, onBack, onCreated, reload }: { store: 
                     ) : (
                         <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                             {filteredPresets.map(preset => (
-                                <PresetBaseCard key={preset.id} preset={preset} busy={busy} onUse={() => useAsBase(preset.id, preset.name)} />
+                                <PresetBaseCard key={preset.id} preset={preset} library={library} busy={busy} onUse={() => useAsBase(preset.id, preset.name)} />
                             ))}
                         </div>
                     ))}
@@ -220,8 +222,8 @@ function AgentCard({ agent, boxName, online, busy, onCapture }: { agent: IsoAgen
     )
 }
 
-function PresetBaseCard({ preset, busy, onUse }: { preset: CoworkerPresetView; busy: string | null; onUse: () => void }) {
-    const skills = preset.summary.skills.length + preset.authoredSkills.length + preset.librarySkillIds.length
+function PresetBaseCard({ preset, library, busy, onUse }: { preset: CoworkerPresetView; library: StoreLibrary | null; busy: string | null; onUse: () => void }) {
+    const skills = presetSkillCount(preset, library)
     const routines = preset.summary.schedules.length + preset.authoredRoutines.length
     const counts = [skills ? `${skills} skill${skills === 1 ? '' : 's'}` : null, routines ? `${routines} routine${routines === 1 ? '' : 's'}` : null, preset.connectorSlugs.length ? `${preset.connectorSlugs.length} app${preset.connectorSlugs.length === 1 ? '' : 's'}` : null]
         .filter(Boolean)

@@ -142,7 +142,7 @@ export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, o
                                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                                     {onBuildCoworker && <StoreActionCard title="Build from scratch" description="Name a role, pick company skills, hire." onOpen={onBuildCoworker} highlighted />}
                                     {presets.map(preset => (
-                                        <CoworkerCard key={preset.id} preset={preset} onOpen={() => onOpenPreset(preset.id)} />
+                                        <CoworkerCard key={preset.id} preset={preset} library={library} onOpen={() => onOpenPreset(preset.id)} />
                                     ))}
                                 </div>
                             </section>
