@@ -63,7 +63,7 @@ create policy "library_skills_select_workspace_members"
     on public.library_skills
     for select
     to authenticated
-    using (workspace_id in (select workspace_members.workspace_id from public.workspace_members where workspace_members.user_id = auth.uid()));
+    using (workspace_id in (select workspace_members.workspace_id from public.workspace_members where workspace_members.user_id = (select auth.uid())));
 
 -- "Used by" follows the member's Box scope: a link is visible only on an agent they can see.
 create policy "agent_library_skills_select_visible_agents"
