@@ -60,6 +60,10 @@ export const ENGINE_CAPABILITY_CUSTOM = 'connections.custom'
 // 404ing because that slug is not there yet. An older engine only lets an explicit slug replace.
 export const ENGINE_CAPABILITY_SKILL_IMPORT_CREATE = 'skills.import-create'
 
+// `PUT /agents/:id/skills/lib-<uuid>/archive` swaps a whole company library skill folder in from a
+// `.tar.gz`. An older engine cannot receive library skills at all.
+export const ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT = 'skills.archive-put'
+
 // What the last `rerun update` on a box did, as `/health` reports it.
 export const engineLastUpdateSchema = z.object({
     status: z.enum(['running', 'error', 'restarting', 'success']),
