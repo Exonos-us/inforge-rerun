@@ -5,7 +5,7 @@ import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
 import { connectorSkillReadOnlyError, isLibrarySkillSlug, librarySkillReadOnlyError } from '@rerun/contracts'
 import { parseFrontmatter } from '../../skills/frontmatter.js'
-import { deleteSkill, deleteSkillFile, listSkills, readSkill, resolveSkillFile, skillExists, writeSkill, writeSkillFile } from '../../skills/loader.js'
+import { deleteSkill, deleteSkillFile, listSkills, readSkill, resolveSkillFile, skillExists, writeSkill, writeSkillFile, LibrarySkillReadOnly } from '../../skills/loader.js'
 import { paginateText } from '../../files/store.js'
 import { resolveWithinReal } from '../sandbox.js'
 import { skillDir, workspaceDir } from '../../config/paths.js'
@@ -99,6 +99,7 @@ export function skillTools(ctx: RunContext): ToolSet {
                     await writeSkillFile(id, slug, path, content)
                     return `Wrote ${path} in skill ${slug}`
                 } catch (err) {
+                    if (err instanceof LibrarySkillReadOnly) return err.message
                     return `Could not write ${path} in ${slug}: ${describeError(err)}`
                 }
             },
@@ -114,6 +115,7 @@ export function skillTools(ctx: RunContext): ToolSet {
                     await deleteSkillFile(id, slug, path)
                     return `Deleted ${path} from skill ${slug}`
                 } catch (err) {
+                    if (err instanceof LibrarySkillReadOnly) return err.message
                     return `Could not delete ${path} in ${slug}: ${describeError(err)}`
                 }
             },
@@ -131,8 +133,13 @@ export function skillTools(ctx: RunContext): ToolSet {
                 // silently replace a connector's SKILL.md.
                 const readOnly = await readOnlyReason(slugify(name))
                 if (readOnly) return readOnly
-                const skill = await writeSkill(id, name, description, body)
-                return `Created skill ${skill.slug}`
+                try {
+                    const skill = await writeSkill(id, name, description, body)
+                    return `Created skill ${skill.slug}`
+                } catch (err) {
+                    if (err instanceof LibrarySkillReadOnly) return err.message
+                    throw err
+                }
             },
         }),
         skill_import: tool({
@@ -156,7 +163,13 @@ export function skillTools(ctx: RunContext): ToolSet {
                 const finalDescription = description ?? (typeof data.description === 'string' ? data.description : '')
                 const readOnly = await readOnlyReason(slugify(finalName))
                 if (readOnly) return readOnly
-                const skill = await writeSkill(id, finalName, finalDescription, body)
+                let skill: Awaited<ReturnType<typeof writeSkill>>
+                try {
+                    skill = await writeSkill(id, finalName, finalDescription, body)
+                } catch (err) {
+                    if (err instanceof LibrarySkillReadOnly) return err.message
+                    throw err
+                }
                 if (!isDir) return `Imported skill ${skill.slug}`
                 // A link in the pack is left behind rather than copied: once inside the skill folder it
                 // would point wherever it likes, and the skill readers only check the path they are given.
@@ -189,7 +202,12 @@ export function skillTools(ctx: RunContext): ToolSet {
                 if (occurrences === 0) return `oldString not found in ${slug}`
                 if (occurrences > 1 && !replaceAll) return `oldString matches ${occurrences} times in ${slug}; pass replaceAll or provide a more specific string.`
                 const body = replaceAll ? current.body.split(oldString).join(newString) : current.body.replace(oldString, newString)
-                await writeSkill(id, current.name, current.description, body)
+                try {
+                    await writeSkill(id, current.name, current.description, body)
+                } catch (err) {
+                    if (err instanceof LibrarySkillReadOnly) return err.message
+                    throw err
+                }
                 return `Edited skill ${slug} (${occurrences} replacement${occurrences === 1 ? '' : 's'})`
             },
         }),
@@ -202,7 +220,12 @@ export function skillTools(ctx: RunContext): ToolSet {
                 const readOnly = await readOnlyReason(slug)
                 if (readOnly) return readOnly
                 const current = await readSkill(id, slug)
-                await writeSkill(id, current.name, description, body)
+                try {
+                    await writeSkill(id, current.name, description, body)
+                } catch (err) {
+                    if (err instanceof LibrarySkillReadOnly) return err.message
+                    throw err
+                }
                 return `Updated skill ${slug}`
             },
         }),

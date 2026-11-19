@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 
@@ -42,6 +43,17 @@ const rule = { mode: 'create', slug: null, title: 'Publishing checklist', summar
 
 beforeAll(async () => {
     await writeSkill(id, 'Publishing', 'How posts go out', 'Draft, review, publish.')
+})
+
+describe('a company library skill', () => {
+    it('is refused as the target of an edit proposal', async () => {
+        const slug = 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11'
+        await mkdir(resolve(skillsDir(id), slug), { recursive: true })
+        await writeFile(resolve(skillsDir(id), slug, 'SKILL.md'), '---\nname: Weekly status\ndescription: d\n---\n\nbody\n')
+        const result = await propose(tools, { ...rule, mode: 'edit', slug })
+        expect(result).toContain("company's skill library")
+        expect(parse(result).status).toBeUndefined()
+    })
 })
 
 describe('the non-blocking contract', () => {

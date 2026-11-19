@@ -4,8 +4,21 @@ import { join, posix, resolve } from 'node:path'
 import matter from 'gray-matter'
 import { parseFrontmatter } from './frontmatter.js'
 import { agentDir, skillDir, skillsDir } from '../config/paths.js'
+import { isLibrarySkillSlug, librarySkillReadOnlyError } from '@rerun/contracts'
 import { newId, slugify } from '../lib/ids.js'
+import { HttpError } from '../lib/errors.js'
 import { resolveWithinReal } from '../tools/sandbox.js'
+
+export class LibrarySkillReadOnly extends HttpError {
+    constructor(slug: string) {
+        super(403, librarySkillReadOnlyError(slug))
+        this.name = 'LibrarySkillReadOnly'
+    }
+}
+
+function assertWritable(slug: string): void {
+    if (isLibrarySkillSlug(slug)) throw new LibrarySkillReadOnly(slug)
+}
 
 export type Skill = {
     slug: string
@@ -101,6 +114,7 @@ export async function readSkill(agentId: string, slug: string): Promise<Skill> {
 
 export async function writeSkill(agentId: string, name: string, description: string, body: string): Promise<Skill> {
     const slug = slugify(name)
+    assertWritable(slug)
     await mkdir(skillDir(agentId, slug), { recursive: true })
     const front = matter.stringify(`\n${body.trim()}\n`, { name, description })
     await writeFile(skillFile(agentId, slug), front, 'utf8')
@@ -116,6 +130,7 @@ export async function writeSkillFolder(
     input: { slug?: string; name: string; description: string; body: string; files: { path: string; content: string }[] }
 ): Promise<Skill> {
     const slug = input.slug ?? slugify(input.name)
+    assertWritable(slug)
     const target = skillDir(agentId, slug)
     const staging = resolve(agentDir(agentId), '.skill-staging', newId())
 
@@ -143,6 +158,7 @@ export async function writeSkillFolder(
 }
 
 export async function writeSkillFile(agentId: string, slug: string, path: string, content: string): Promise<void> {
+    assertWritable(slug)
     const target = await resolveWithinReal(skillDir(agentId, slug), path)
     if (target === skillFile(agentId, slug)) throw new Error('Use the skill body to change SKILL.md')
     await mkdir(resolve(target, '..'), { recursive: true })
@@ -150,6 +166,7 @@ export async function writeSkillFile(agentId: string, slug: string, path: string
 }
 
 export async function deleteSkillFile(agentId: string, slug: string, path: string): Promise<void> {
+    assertWritable(slug)
     const target = await resolveWithinReal(skillDir(agentId, slug), path, { followLast: false })
     if (target === skillFile(agentId, slug)) throw new Error('Delete the whole skill instead of its SKILL.md')
     await rm(target, { recursive: true, force: true })

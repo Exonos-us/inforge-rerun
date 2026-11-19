@@ -5,7 +5,7 @@ import { Readable } from 'node:stream'
 import { z } from 'zod'
 import { create } from 'tar'
 import { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, isLibrarySkillSlug, librarySkillReadOnlyError, skillFilePayloadSchema } from '@rerun/contracts'
-import { deleteSkill, listSkillSummaries, listSkills, parseSkillMarkdown, readSkill, skillExists, writeSkill, writeSkillFolder } from '../../skills/loader.js'
+import { deleteSkill, listSkillSummaries, listSkills, parseSkillMarkdown, readSkill, skillExists, writeSkill, writeSkillFolder, LibrarySkillReadOnly } from '../../skills/loader.js'
 import { putSkillFolderFromArchive, SkillArchiveError } from '../../skills/archive-put.js'
 import { skillDir, skillsDir } from '../../config/paths.js'
 import { createFilesRouter } from './files.js'
@@ -106,6 +106,7 @@ skillRoutes.post('/import', async c => {
         const skill = await writeSkillFolder(agentId, { slug, name: parsed.name, description: parsed.description, body: parsed.body, files: input.files })
         return c.json(skill, existed ? 200 : 201)
     } catch (err) {
+        if (err instanceof LibrarySkillReadOnly) throw err
         return c.json({ error: `Could not import the skill: ${err instanceof Error ? err.message : 'invalid path'}` }, 400)
     }
 })

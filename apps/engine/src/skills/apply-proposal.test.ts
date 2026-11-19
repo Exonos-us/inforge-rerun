@@ -45,7 +45,7 @@ const { applySkillProposal, applyProposalPrompt } = await import('./apply-propos
 const { writeSkillFolder } = await import('./loader.js')
 const { insertSkillProposal, getSkillProposal, transitionSkillProposal } = await import('../db/repos/skill-proposals.js')
 const { skillsDir, skillDir, connectionsDir } = await import('../config/paths.js')
-const { rm } = await import('node:fs/promises')
+const { rm, mkdir, writeFile } = await import('node:fs/promises')
 const { DEFAULT_CONNECTION_MODELS, CONNECTION_TOKEN_KEY, agentConfigSchema } = await import('@rerun/contracts')
 const { createConnection, ensureRerunConnection } = await import('../connections/store.js')
 const { resolveConfiguredModel } = await import('../agents/availability.js')
@@ -137,8 +137,10 @@ describe('applySkillProposal', () => {
 
     it('fails on a company library skill and leaves it untouched', async () => {
         const LIB = 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11'
-        await writeSkillFolder(id, { slug: LIB, name: 'Weekly status', description: 'd', body: 'original', files: [] })
+        await mkdir(skillDir(id, LIB), { recursive: true })
+        await writeFile(resolve(skillDir(id, LIB), 'SKILL.md'), '---\nname: Weekly status\ndescription: d\n---\n\noriginal\n')
         const before = await readFile(resolve(skillDir(id, LIB), 'SKILL.md'), 'utf8')
+        const draftsBefore = calls.writtenBy.length
         const row = await accepted({ mode: 'edit', slug: LIB, title: 'Weekly status' })
 
         await applySkillProposal(agent, row)
@@ -146,6 +148,7 @@ describe('applySkillProposal', () => {
         const after = await getSkillProposal(id, row.id)
         expect(after?.status).toBe('failed')
         expect(after?.error).toContain("company's skill library")
+        expect(calls.writtenBy.length).toBe(draftsBefore)
         expect(await readFile(resolve(skillDir(id, LIB), 'SKILL.md'), 'utf8')).toBe(before)
     })
 })

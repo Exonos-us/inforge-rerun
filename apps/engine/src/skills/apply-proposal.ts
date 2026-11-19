@@ -73,6 +73,7 @@ export async function applySkillProposal(agent: LoadedAgent, row: SkillProposalR
     let release = () => {}
     try {
         if (row.mode === 'edit' && (!row.slug || !skillExists(agent.id, row.slug))) throw new Error('That skill no longer exists.')
+        if (row.mode === 'edit' && row.slug && isLibrarySkillSlug(row.slug)) throw new Error(librarySkillReadOnlyError(row.slug))
 
         release = await ensureCliAuth(provider, connection)
         const { name, description, body, slug } = await draft(writer, row, AbortSignal.timeout(APPLY_TIMEOUT_MS))

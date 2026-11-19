@@ -277,6 +277,16 @@ describe('a library skill', () => {
         expect(await run(tool, args)).toMatch(/company's skill library/)
     })
 
+    it('cannot be reached by a name that slugifies to its slug', async () => {
+        const name = `Lib ${LIB.slice('lib-'.length)}`
+        expect(await run('skill_create', { name, description: 'd', body: 'hijack' })).toMatch(/company's skill library/)
+        await mkdir(skillDir(id, 'renamed'), { recursive: true })
+        await writeFile(resolve(skillDir(id, 'renamed'), 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\n\nbody\n`, 'utf8')
+        expect(await run('skill_edit', { slug: 'renamed', oldString: 'body', newString: 'hijack' })).toMatch(/company's skill library/)
+        expect(await run('skill_update', { slug: 'renamed', description: 'd', body: 'hijack' })).toMatch(/company's skill library/)
+        expect(await readFile(resolve(skillDir(id, LIB), 'SKILL.md'), 'utf8')).toContain('body\n')
+    })
+
     it('skill_read still reads it', async () => {
         expect(await run('skill_read', { slug: LIB })).toContain('body')
     })

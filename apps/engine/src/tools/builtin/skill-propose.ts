@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { tool, type ToolSet } from 'ai'
-import { connectorSkillReadOnlyError, skillProposalInputSchema, type SkillProposalInput } from '@rerun/contracts'
+import { connectorSkillReadOnlyError, isLibrarySkillSlug, librarySkillReadOnlyError, skillProposalInputSchema, type SkillProposalInput } from '@rerun/contracts'
 import { skillExists } from '../../skills/loader.js'
 import { connectorSkillOwners } from '../../services/registry.js'
 import {
@@ -42,6 +42,7 @@ export async function proposalGuard(agentId: string, input: SkillProposalInput):
     if (input.mode === 'edit') {
         if (!input.slug) return 'An edit proposal needs the slug of the skill to change. Nothing shown.'
         if (!skillExists(agentId, input.slug)) return `No skill with slug "${input.slug}". Nothing shown.`
+        if (isLibrarySkillSlug(input.slug)) return librarySkillReadOnlyError(input.slug)
         const service = (await connectorSkillOwners(agentId)).get(input.slug)
         if (service) return connectorSkillReadOnlyError(input.slug, service)
     }
