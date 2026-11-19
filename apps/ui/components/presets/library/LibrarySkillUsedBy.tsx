@@ -28,8 +28,9 @@ function linkBadge(link: LibrarySkillLinkView, revision: number): LinkBadge {
 
 export function LibrarySkillUsedBy({ skillId, revision, links, isAdmin, onChanged }: { skillId: string; revision: number; links: LibrarySkillLinkView[]; isAdmin: boolean; onChanged: () => Promise<void> }) {
     const spaces = useBoardStore(s => s.spaces)
+    const liveLinkCount = links.filter(link => link.state !== 'removing').length
     const [syncing, setSyncing] = useState(false)
-    const [unlinking, setUnlinking] = useState<string | null>(null)
+    const [unlinking, setUnlinking] = useState<ReadonlySet<string>>(new Set())
 
     const syncNow = async () => {
         setSyncing(true)
@@ -46,18 +47,22 @@ export function LibrarySkillUsedBy({ skillId, revision, links, isAdmin, onChange
     }
 
     const unlink = async (agentId: string) => {
-        setUnlinking(agentId)
+        setUnlinking(current => new Set(current).add(agentId))
         const result = await guarded(() => unlinkLibrarySkillAction({ agentId, skillId }))
         if (result && !result.ok) toast.error(result.error)
         if (result?.ok) await onChanged()
-        setUnlinking(null)
+        setUnlinking(current => {
+            const next = new Set(current)
+            next.delete(agentId)
+            return next
+        })
     }
 
     return (
         <div className="flex flex-col gap-2">
             <div className="flex min-h-8 flex-wrap items-center gap-2">
-                <p className="min-w-0 flex-1 text-xs text-muted-foreground">{links.length === 0 ? 'No coworker uses this skill yet.' : 'Every coworker here gets each new revision.'}</p>
-                {isAdmin && links.length > 0 && (
+                <p className="min-w-0 flex-1 text-xs text-muted-foreground">{liveLinkCount === 0 ? 'No coworker uses this skill yet.' : 'Every coworker here gets each new revision.'}</p>
+                {isAdmin && liveLinkCount > 0 && (
                     <Button size="sm" variant="outline" loading={syncing} onClick={syncNow}>
                         Sync now
                     </Button>
@@ -81,7 +86,7 @@ export function LibrarySkillUsedBy({ skillId, revision, links, isAdmin, onChange
                                 {isAdmin && link.state !== 'removing' && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" size="icon-sm" aria-label={`More for ${link.agentName}`} loading={unlinking === link.agentId}>
+                                            <Button variant="ghost" size="icon-sm" aria-label={`More for ${link.agentName}`} loading={unlinking.has(link.agentId)}>
                                                 <EllipsisIcon />
                                             </Button>
                                         </DropdownMenuTrigger>

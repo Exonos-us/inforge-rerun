@@ -8,13 +8,12 @@ import { LibrarySkillUsedBy } from '@/components/presets/library/LibrarySkillUse
 import { TagRow } from '@/components/presets/store-parts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { COMPACT_PROSE } from '@/lib/compact-prose'
 import { relativeDate } from '@/lib/data/friendly-columns'
 import { ChevronLeftIcon, FileTextIcon, TriangleAlertIcon } from '@/lib/icons'
 import { Markdown } from '@rerun/ui/markdown'
 import { EmptyState, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@rerun/ui/primitives'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-
-const COMPACT_PROSE = 'break-words text-xs leading-relaxed text-muted-foreground [&>*:first-child]:mt-0 [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h2]:text-sm [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-xs [&_p:not(:first-child)]:mt-2 [&_ul]:mt-2 [&_ol]:mt-2 [&_blockquote]:mt-2'
 
 type Loaded = { skill: LibrarySkillView; links: LibrarySkillLinkView[]; isAdmin: boolean }
 type State = { status: 'loading' } | { status: 'error'; error: string } | ({ status: 'ready' } & Loaded)
@@ -56,7 +55,16 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
     if (state.status === 'error') {
         return (
             <PageFrame onBack={onBack} title="Skill">
-                <EmptyState icon={FileTextIcon} title="This skill could not be opened" description={state.error} />
+                <EmptyState
+                    icon={FileTextIcon}
+                    title="This skill could not be opened"
+                    description={state.error}
+                    action={
+                        <Button size="sm" variant="outline" onClick={() => void load()}>
+                            Try again
+                        </Button>
+                    }
+                />
             </PageFrame>
         )
     }
@@ -72,7 +80,8 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
             subtitle={`Revision ${skill.revision} · updated ${relativeDate(skill.updatedAt).toLowerCase()}`}
             tags={skill.tags}
             actions={
-                isAdmin && (
+                isAdmin &&
+                (onEdit || onDelete) && (
                     <>
                         {onEdit && (
                             <Button size="sm" variant="outline" onClick={() => onEdit(skill.id)}>
@@ -124,9 +133,7 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
                             Used by <TabCount count={liveLinks.length} />
                         </TabsTrigger>
                     </TabsList>
-                    <TabsContent value="instructions">
-                        {skill.body.trim() ? <Markdown content={skill.body} className={COMPACT_PROSE} /> : <p className="text-xs text-muted-foreground">This skill has no instructions yet.</p>}
-                    </TabsContent>
+                    <TabsContent value="instructions">{skill.body.trim() ? <Markdown content={skill.body} className={COMPACT_PROSE} /> : <p className="text-xs text-muted-foreground">This skill has no instructions yet.</p>}</TabsContent>
                     <TabsContent value="files">
                         <LibrarySkillFiles manifest={skill.manifest} />
                     </TabsContent>

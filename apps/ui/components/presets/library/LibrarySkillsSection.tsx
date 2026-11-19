@@ -12,7 +12,7 @@ export function LibrarySkillsSection({ skills, pendingSyncs, isAdmin, onOpen, on
                 <SectionTitle label="Skills" count={skills.length} />
                 {isAdmin && pendingSyncs > 0 && (
                     <Badge size="xs" tone="orange" glow={false} className="ml-auto">
-                        {pendingSyncs} coworker{pendingSyncs === 1 ? '' : 's'} to sync
+                        {pendingSyncs} to sync
                     </Badge>
                 )}
             </header>

@@ -8,7 +8,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/componen
 import { PanelSteps } from '@/components/ui/panel-steps'
 import { StoreIcon } from '@/lib/icons'
 import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import type { EditorFile } from './library/editor-files'
@@ -23,31 +23,27 @@ import { TeamPresetFormPage } from './TeamPresetFormPage'
 
 // The Coworkers Store: saved coworker definitions as cards, the teams made of them, and the two
 // ways out — one hire from a coworker's page, or a whole project from the wizard.
-type Page =
-    | { kind: 'list' }
-    | { kind: 'detail'; presetId: string }
-    | { kind: 'project'; teamId: string | null }
-    | { kind: 'team-form'; teamId: string | null }
-    | { kind: 'save-coworker' }
-    | { kind: 'skill'; skillId: string }
-    | { kind: 'skill-new' }
-    | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null }
+type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string } | { kind: 'skill-new' } | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null }
 
 export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const [page, setPage] = useState<Page>({ kind: 'list' })
     const [store, setStore] = useState<PresetStoreView | null>(null)
     const [library, setLibrary] = useState<StoreLibrary | null>(null)
+    const libraryFailedRef = useRef(false)
     const focus = useWorkspaceSettingsStore(s => s.focus)
     const clearFocus = useWorkspaceSettingsStore(s => s.clearFocus)
 
     const loadLibrary = useCallback(async () => {
         const result = await listLibrarySkillsAction().catch(() => null)
         if (result?.ok) {
+            libraryFailedRef.current = false
             setLibrary({ skills: result.skills, isAdmin: result.isAdmin })
             return
         }
         setLibrary(null)
-        toast.error(result ? result.error : 'The skill library did not load. Reload the page and try again.')
+        const alreadyReported = libraryFailedRef.current
+        libraryFailedRef.current = true
+        if (!alreadyReported) toast.error(result ? result.error : 'The skill library did not load. Reload the page and try again.')
     }, [])
 
     const load = useCallback(async () => {
@@ -119,17 +115,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                                 }}
                             />
                         ) : (
-                            <PresetStoreList
-                                store={store}
-                                onOpenPreset={presetId => setPage({ kind: 'detail', presetId })}
-                                onHireTeam={teamId => setPage({ kind: 'project', teamId })}
-                                onEditTeam={teamId => setPage({ kind: 'team-form', teamId })}
-                                onNewTeam={() => setPage({ kind: 'team-form', teamId: null })}
-                                onNewCoworker={() => setPage({ kind: 'save-coworker' })}
-                                library={library}
-                                onOpenSkill={skillId => setPage({ kind: 'skill', skillId })}
-                                onNewSkill={() => setPage({ kind: 'skill-new' })}
-                            />
+                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} />
                         )}
                     </PanelSteps>
                 </div>

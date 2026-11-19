@@ -44,7 +44,13 @@ export function StoreCard({ onOpen, dashed, highlighted, className, children }: 
             tabIndex={0}
             className={cn('flex min-w-0 cursor-pointer flex-col gap-2 rounded-lg border p-3 transition-colors hover:border-foreground/25', dashed ? 'border-dashed bg-transparent' : 'bg-card', highlighted && 'border-primary/50', className)}
             onClick={onOpen}
-            onKeyDown={event => event.key === 'Enter' && onOpen()}
+            onKeyDown={event => {
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onOpen()
+                }
+            }}
         >
             {children}
         </div>
