@@ -39,3 +39,7 @@ export function parseSkillMeta(content: string, fallback: string): { name: strin
     }
     return { name: pick('name') || fallback, description: pick('description') }
 }
+
+export function skillMarkdownBody(content: string): string {
+    return content.replace(/^---\s*\n[\s\S]*?\n---\s*\n?/, '').trim()
+}
