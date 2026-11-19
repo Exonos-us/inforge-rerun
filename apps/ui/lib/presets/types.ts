@@ -21,6 +21,12 @@ export const presetSummaryFromRow = presetSummarySchema.catch({ skills: [], sche
 
 export const connectorSlugsFromRow = z.array(z.string()).catch([])
 
+// One malformed id must not drop the others.
+export const librarySkillIdsFromRow = z
+    .array(z.unknown())
+    .catch([])
+    .transform(ids => ids.filter((id): id is string => z.string().uuid().safeParse(id).success))
+
 export const tagsFromRow = z.array(z.string()).catch([])
 
 // Skills carried by the preset itself, created on the fresh agent at hire. Distinct from

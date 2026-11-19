@@ -10,7 +10,9 @@ import { resolveAgentTarget } from '@/app/api/_services/chat.service'
 import { applyClientExtras, getClient, type ClientView } from '@/app/api/_services/client.service'
 import { getSpaceConnection } from '@/app/api/_services/space.service'
 import { bindCoworker, connectionForWorkspace, invitePrivateChannelCreator, slackChannels } from '@/app/api/_services/slack.service'
-import { defaultExcludedPaths } from '@rerun/contracts'
+import { libraryLinksOfAgent, linkLibrarySkills, liveLibrarySkillIds } from '@/app/api/_services/library-skill.service'
+import { syncAgentLibrarySkills } from '@/app/api/_services/library-skill-sync.service'
+import { defaultExcludedPaths, isLibrarySkillSlug } from '@rerun/contracts'
 import { captureAgentArchive } from '@/lib/agents/capture-archive'
 import { createMemory, createSchedule, createSkill, getAgent, importSkill, makeDir, patchAgent, planAgentArchive, writeFileText } from '@/lib/engine/client'
 import { randomUuid } from '@/lib/random-uuid'
@@ -20,6 +22,7 @@ import {
     authoredSkillsFromRow,
     connectorSlugsFromRow,
     knowledgeDocsFromRow,
+    librarySkillIdsFromRow,
     presetQuestionsFromRow,
     presetSummaryFromRow,
     tagsFromRow,
@@ -43,7 +46,7 @@ import { selectMany, selectMaybeSingle } from '@/supabase/supabase-helpers'
 // the marketplace. Saving one strips credentials and memory on the way out (the engine's export
 // does), so a hire always starts fresh, wired the same way.
 
-const PRESET_COLUMNS = ['id', 'name', 'role', 'description', 'icon', 'tags', 'connector_slugs', 'summary', 'questions', 'soul', 'skills', 'routines', 'knowledge', 'archive_path', 'archive_bytes', 'hires', 'updated_at'] as const
+const PRESET_COLUMNS = ['id', 'name', 'role', 'description', 'icon', 'tags', 'connector_slugs', 'summary', 'questions', 'soul', 'skills', 'routines', 'knowledge', 'archive_path', 'archive_bytes', 'hires', 'updated_at', 'library_skill_ids'] as const
 const TEAM_COLUMNS = ['id', 'name', 'description', 'tags', 'members', 'updated_at'] as const
 
 export type CoworkerPresetView = {
@@ -55,6 +58,7 @@ export type CoworkerPresetView = {
     icon: string
     tags: string[]
     connectorSlugs: string[]
+    librarySkillIds: string[]
     summary: PresetSummary
     questions: PresetQuestion[]
     // A from-scratch preset carries its instructions here and has no archive; a captured one keeps
@@ -89,6 +93,7 @@ function presetView(row: PresetRow): CoworkerPresetView {
         icon: row.icon,
         tags: tagsFromRow.parse(row.tags),
         connectorSlugs: connectorSlugsFromRow.parse(row.connector_slugs),
+        librarySkillIds: librarySkillIdsFromRow.parse(row.library_skill_ids),
         summary: presetSummaryFromRow.parse(row.summary),
         questions: presetQuestionsFromRow.parse(row.questions),
         soul: row.soul,
@@ -126,9 +131,11 @@ function presetArchivePath(workspaceId: number): string {
 // the workspace folder is what the agent made: recordings, drafts, project files a fresh hire
 // starts without (70 MB of them, on a coworker that spent a day recording videos). Only
 // workspace/.rerun travels: it is how the copy knows its connectors.
-function presetExcludedPaths(plan: Awaited<ReturnType<typeof planAgentArchive>>): string[] {
+export function presetExcludedPaths(plan: Awaited<ReturnType<typeof planAgentArchive>>): string[] {
     const artifacts = plan.files.filter(file => file.path.startsWith('workspace/') && !file.path.startsWith('workspace/.rerun/')).map(file => file.path)
-    return [...new Set([...defaultExcludedPaths(plan), ...artifacts])]
+    // A library skill is linked, not carried: the hire links it again from library_skill_ids.
+    const library = plan.files.filter(file => file.path.startsWith('skills/') && isLibrarySkillSlug(file.path.split('/')[1] ?? '')).map(file => file.path)
+    return [...new Set([...defaultExcludedPaths(plan), ...artifacts, ...library])]
 }
 
 // Captures the agent's folder as it stands and keeps the editorial projection the store renders.
@@ -139,12 +146,14 @@ export async function saveAgentAsPreset(params: { workspaceId: number; agentId: 
     const probe = await planAgentArchive(conn, engineAgentId)
     const { plan, bytes } = await captureAgentArchive(conn, engineAgentId, presetExcludedPaths(probe))
     const connectorSkills = connectorSkillSlugs(await readRegistry(conn, engineAgentId))
-    const projected = projectAgent(plan, 'preset', connectorSkills)
+    const supabase = createServiceRoleClient()
+    const libraryLinks = await libraryLinksOfAgent(supabase, params.agentId)
+    const hidden = new Set([...connectorSkills, ...plan.skills.filter(skill => isLibrarySkillSlug(skill.slug)).map(skill => skill.slug)])
+    const projected = projectAgent(plan, 'preset', hidden)
     // The soul is stored on the row as well, so the store can show and edit it; at hire an edited
     // one is patched over what the archive carries.
     const detail = await getAgent(conn, engineAgentId).catch(() => null)
 
-    const supabase = createServiceRoleClient()
     const path = presetArchivePath(params.workspaceId)
     await uploadPrivateFile(supabase, AGENT_ARCHIVE_BUCKET, path, bytes, 'application/gzip')
 
@@ -159,6 +168,7 @@ export async function saveAgentAsPreset(params: { workspaceId: number; agentId: 
             description: projected.description,
             soul: detail?.soul || null,
             connector_slugs: projected.connectorSlugs,
+            library_skill_ids: libraryLinks.map(link => link.skillId),
             summary,
             archive_path: path,
             archive_bytes: bytes.byteLength,
@@ -177,7 +187,18 @@ export async function saveAgentAsPreset(params: { workspaceId: number; agentId: 
 
 // A written-from-scratch definition: no engine round trip, no archive. The hire scaffolds a fresh
 // agent from the soul, exactly the way "New coworker" on the board does.
-export async function createCoworkerPresetFromScratch(params: { workspaceId: number; name: string; role: string; description: string; soul: string; tags: string[]; createdBy: string }): Promise<CoworkerPresetView> {
+export async function createCoworkerPresetFromScratch(params: {
+    workspaceId: number
+    name: string
+    role: string
+    description: string
+    soul: string
+    tags: string[]
+    createdBy: string
+    icon?: string
+    connectorSlugs?: string[]
+    librarySkillIds?: string[]
+}): Promise<CoworkerPresetView> {
     const supabase = createServiceRoleClient()
     const { data: row, error } = await supabase
         .from('coworker_presets')
@@ -186,8 +207,10 @@ export async function createCoworkerPresetFromScratch(params: { workspaceId: num
             name: params.name,
             role: params.role,
             description: params.description,
-            icon: ':robot_face:',
+            icon: params.icon ?? ':robot_face:',
             tags: params.tags,
+            connector_slugs: params.connectorSlugs ?? [],
+            library_skill_ids: params.librarySkillIds ?? [],
             soul: params.soul || null,
             archive_path: null,
             created_by: params.createdBy,
@@ -205,7 +228,7 @@ export async function duplicateCoworkerPreset(workspaceId: number, presetId: str
     const { data: source } = await selectMaybeSingle(
         supabase,
         'coworker_presets',
-        ['name', 'role', 'description', 'icon', 'tags', 'connector_slugs', 'summary', 'questions', 'soul', 'skills', 'routines', 'knowledge', 'archive_path', 'archive_bytes', 'engine_commit', 'source_agent_id'] as const,
+        ['name', 'role', 'description', 'icon', 'tags', 'connector_slugs', 'summary', 'questions', 'soul', 'skills', 'routines', 'knowledge', 'archive_path', 'archive_bytes', 'engine_commit', 'source_agent_id', 'library_skill_ids'] as const,
         { id: presetId, workspace_id: workspaceId }
     )
     if (!source) throw new Error('That preset is gone.')
@@ -228,6 +251,7 @@ export async function duplicateCoworkerPreset(workspaceId: number, presetId: str
             icon: source.icon,
             tags: source.tags,
             connector_slugs: source.connector_slugs,
+            library_skill_ids: source.library_skill_ids,
             summary: source.summary,
             questions: source.questions,
             soul: source.soul,
@@ -249,7 +273,7 @@ export async function duplicateCoworkerPreset(workspaceId: number, presetId: str
     return presetView(row)
 }
 
-export type PresetPatch = { name?: string; role?: string; description?: string; icon?: string; tags?: string[]; soul?: string; skills?: AuthoredSkill[]; routines?: AuthoredRoutine[]; knowledge?: KnowledgeDoc[]; connectorSlugs?: string[]; questions?: PresetQuestion[] }
+export type PresetPatch = { name?: string; role?: string; description?: string; icon?: string; tags?: string[]; soul?: string; skills?: AuthoredSkill[]; routines?: AuthoredRoutine[]; knowledge?: KnowledgeDoc[]; connectorSlugs?: string[]; librarySkillIds?: string[]; questions?: PresetQuestion[] }
 
 export async function updateCoworkerPreset(workspaceId: number, presetId: string, patch: PresetPatch): Promise<void> {
     const supabase = createServiceRoleClient()
@@ -266,6 +290,7 @@ export async function updateCoworkerPreset(workspaceId: number, presetId: string
             ...(patch.routines !== undefined ? { routines: patch.routines } : {}),
             ...(patch.knowledge !== undefined ? { knowledge: patch.knowledge } : {}),
             ...(patch.connectorSlugs !== undefined ? { connector_slugs: patch.connectorSlugs } : {}),
+            ...(patch.librarySkillIds !== undefined ? { library_skill_ids: patch.librarySkillIds } : {}),
             ...(patch.questions !== undefined ? { questions: patch.questions } : {}),
             updated_at: new Date().toISOString(),
         })
@@ -323,11 +348,27 @@ export type HireOutcome = {
     warnings: string[]
 }
 
-type ArchiveSource = Pick<Database['public']['Tables']['coworker_presets']['Row'], 'id' | 'archive_path' | 'soul' | 'description' | 'skills' | 'routines' | 'knowledge' | 'connector_slugs' | 'hires'>
+type ArchiveSource = Pick<Database['public']['Tables']['coworker_presets']['Row'], 'id' | 'archive_path' | 'soul' | 'description' | 'skills' | 'routines' | 'knowledge' | 'connector_slugs' | 'hires' | 'library_skill_ids'>
 
 async function presetArchives(supabase: SupabaseClient<Database>, workspaceId: number, presetIds: string[]): Promise<Map<string, ArchiveSource>> {
-    const { data } = await selectMany(supabase, 'coworker_presets', ['id', 'archive_path', 'soul', 'description', 'skills', 'routines', 'knowledge', 'connector_slugs', 'hires'] as const, { id: { in: presetIds }, workspace_id: workspaceId })
+    const { data } = await selectMany(supabase, 'coworker_presets', ['id', 'archive_path', 'soul', 'description', 'skills', 'routines', 'knowledge', 'connector_slugs', 'hires', 'library_skill_ids'] as const, { id: { in: presetIds }, workspace_id: workspaceId })
     return new Map((data ?? []).map(row => [row.id, row]))
+}
+
+// A preset refers to library skills by id; the hire links the ones still alive in this workspace
+// and lands them through the same sync every other link goes through. Never throws: the hire is the
+// deliverable, a skill that did not land is a warning and the 15-minute sync's next job.
+async function linkPresetLibrarySkills(supabase: SupabaseClient<Database>, workspaceId: number, source: ArchiveSource, agent: { id: string; name: string }, warnings: string[]): Promise<void> {
+    const wanted = librarySkillIdsFromRow.parse(source.library_skill_ids)
+    if (wanted.length === 0) return
+    try {
+        const live = await liveLibrarySkillIds(supabase, workspaceId, wanted)
+        await linkLibrarySkills(supabase, live.map(skillId => ({ agentId: agent.id, skillId })))
+        const result = await syncAgentLibrarySkills(agent.id)
+        warnings.push(...result.warnings)
+    } catch {
+        warnings.push(`"${agent.name}" did not get its company skills yet: they arrive with the next sync.`)
+    }
 }
 
 // What the preset carries beyond its archive: instructions edited in the store (patched over what
@@ -487,6 +528,7 @@ export async function hireFromPreset(params: { workspaceId: number; actor: Actor
     const [handle] = await deriveUniqueHandles(supabase, params.workspaceId, [params.roster.name])
     const agent = await spawnFromSource(source, { supabase, actor: params.actor, workspaceId: params.workspaceId, spaceId: params.spaceId, name: params.roster.name, handle })
     await applyAuthoredExtras(source, params.spaceId, agent, warnings)
+    await linkPresetLibrarySkills(supabase, params.workspaceId, source, agent, warnings)
     const client = await clientOfBox(supabase, params.workspaceId, params.spaceId).catch(() => null)
     await applyClientOfBox(supabase, params.workspaceId, client, params.spaceId, agent, warnings)
 
@@ -550,6 +592,7 @@ export async function hireTeam(params: HireTeamParams): Promise<HireOutcome> {
             const source = sources.get(entry.presetId) as ArchiveSource
             const agent = await spawnFromSource(source, { supabase, actor: params.actor, workspaceId: params.workspaceId, spaceId, name: entry.name, handle: handles[index], position: cells[index] })
             await applyAuthoredExtras(source, spaceId, agent, warnings)
+            await linkPresetLibrarySkills(supabase, params.workspaceId, source, agent, warnings)
             await applyClientOfBox(supabase, params.workspaceId, client, spaceId, agent, warnings)
             agents.push({ id: agent.id, name: agent.name })
             if (agent.engine_agent_id) engineIds.set(agent.id, agent.engine_agent_id)

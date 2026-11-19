@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { after } from 'next/server'
 
 import { AccessDeniedError, assertAgentInWorkspace, assertSessionInWorkspace, keepVisible, requireLightSessionActor, visibleAgentIds } from '@/app/api/_auth/access'
 import { requireWorkspaceId } from '@/app/api/_auth/ownership'
@@ -12,6 +13,8 @@ import { followCoworker } from '@/app/api/_services/notification-audience.servic
 import { getServerSession } from '@/supabase/session/getServerSession'
 import { deleteAgent, duplicateAgent, moveAgentToBox, renameAgent } from '@/app/api/_services/agent.service'
 import { syncAgentClient } from '@/app/api/_services/client.service'
+import { copyLibraryLinks } from '@/app/api/_services/library-skill.service'
+import { syncAgentLibrarySkills } from '@/app/api/_services/library-skill-sync.service'
 import { syncAgentProjectNote } from '@/app/api/_services/project-knowledge.service'
 import {
     type ScheduleCreateParams,
@@ -109,6 +112,8 @@ export async function duplicateAgentAction(input: unknown): Promise<DuplicateAge
         const { agentId, spaceId, position } = duplicateInputSchema.parse(input)
         const actor = await requireLightSessionActor()
         const { agent, schedules, triggers } = await duplicateAgent({ actor, agentRowId: agentId, workspaceId: actor.workspaceId, spaceId, position })
+        await copyLibraryLinks(createServiceRoleClient(), agentId, agent.id).catch(() => {})
+        after(() => syncAgentLibrarySkills(agent.id).then(() => undefined, () => undefined))
         return { ok: true, agentId: agent.id, agentName: agent.name, inactive: Boolean(agent.disabled_at), schedules, triggers }
     } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Could not duplicate this coworker' }
