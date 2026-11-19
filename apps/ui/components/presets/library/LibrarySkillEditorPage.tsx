@@ -6,17 +6,20 @@ import { guarded } from '@/components/presets/action-guard'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon, FileTextIcon, TriangleAlertIcon } from '@/lib/icons'
-import { looksExecutable, readSkillFolderFiles, type SkillFolderFile } from '@/lib/skills/folder-import'
+import { readLooseSkillFiles, readSkillFolderFiles } from '@/lib/skills/folder-import'
 import { EmptyState, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@rerun/ui/primitives'
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { addEmptyEditorFile, checkedPath, editorFileBytes, fromEditableFiles, fromFolderFiles, MAX_SKILL_FOLDER_BYTES, mergeEditorFiles, renameEditorFile, SKILL_MD, toSaveForm, type EditorFile } from './editor-files'
+import { addEmptyEditorFile, checkedPath, editorFileBytes, fromEditableFiles, fromFolderFiles, MAX_SKILL_FOLDER_BYTES, mergeEditorFiles, renameEditorFile, SKILL_MD, toSaveForm, withFrontmatter, type EditorFile } from './editor-files'
 import { LibrarySkillDetailsTab, readSkillMeta } from './LibrarySkillDetailsTab'
 import { LibrarySkillEditorFooter } from './LibrarySkillEditorFooter'
 import { SkillFilePane } from './SkillFilePane'
 import { SkillFileTree } from './SkillFileTree'
 
-type Draft = { files: EditorFile[]; tags: string[]; revision: number; linkedCoworkers: number }
+type SkillMeta = { name: string; description: string }
+// The Details fields show `meta` as typed: SKILL.md stores it with whitespace collapsed, so reading
+// it back on each keystroke would swallow a space typed at the end of a word.
+type Draft = { files: EditorFile[]; meta: SkillMeta; tags: string[]; revision: number; linkedCoworkers: number }
 type Load = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready' }
 
 type LibrarySkillEditorPageProps = {
@@ -33,23 +36,20 @@ function failure(err: unknown): string {
 async function filesFromDisk(list: FileList, asFolder: boolean): Promise<EditorFile[]> {
     const picked = Array.from(list)
     if (asFolder && picked.some(file => file.webkitRelativePath.split('/').pop() === SKILL_MD)) return fromFolderFiles(await readSkillFolderFiles(list))
-    const read: SkillFolderFile[] = await Promise.all(
-        picked.map(async file => {
-            const bytes = new Uint8Array(await file.arrayBuffer())
-            return { path: (asFolder && file.webkitRelativePath) || file.name, bytes, executable: looksExecutable(bytes) }
-        })
-    )
-    return fromFolderFiles(read)
+    return fromFolderFiles(await readLooseSkillFiles(list, asFolder))
 }
+
+const skillText = (files: EditorFile[]) => files.find(file => file.path === SKILL_MD)?.text ?? null
 
 export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: LibrarySkillEditorPageProps) {
     const [load, setLoad] = useState<Load>(skillId ? { status: 'loading' } : { status: 'ready' })
-    const [draft, setDraft] = useState<Draft>({ files: seed ?? [], tags: [], revision: 0, linkedCoworkers: 0 })
+    const [draft, setDraft] = useState<Draft>(() => ({ files: seed ?? [], meta: readSkillMeta(seed ?? []), tags: [], revision: 0, linkedCoworkers: 0 }))
     const [selected, setSelected] = useState(SKILL_MD)
     const [dirty, setDirty] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const [confirmingLeave, setConfirmingLeave] = useState(false)
+    const [replacingSkill, setReplacingSkill] = useState<EditorFile[] | null>(null)
 
     useEffect(() => {
         if (!skillId) return
@@ -58,7 +58,8 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
             if (!current) return
             if (!result) return setLoad({ status: 'error', error: 'The server did not answer. Reload the page and try again.' })
             if (!result.ok) return setLoad({ status: 'error', error: result.error })
-            setDraft({ files: fromEditableFiles(result.files), tags: result.tags, revision: result.revision, linkedCoworkers: result.linkedCoworkers })
+            const files = fromEditableFiles(result.files)
+            setDraft({ files, meta: readSkillMeta(files), tags: result.tags, revision: result.revision, linkedCoworkers: result.linkedCoworkers })
             setLoad({ status: 'ready' })
         })
         return () => {
@@ -79,24 +80,36 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
         )
     }
 
-    const { files, tags, revision, linkedCoworkers } = draft
-    const meta = readSkillMeta(files)
+    const { files, meta, tags, revision, linkedCoworkers } = draft
     const bytes = files.reduce((total, file) => total + editorFileBytes(file), 0)
     const scripts = files.filter(file => file.executable).length
     const current = files.find(file => file.path === selected) ?? files[0]
-    const saveBlockedReason = !meta.name.trim() ? 'Give the skill a name in Details.' : bytes > MAX_SKILL_FOLDER_BYTES ? `The skill is larger than ${MAX_SKILL_FOLDER_BYTES / 1024 / 1024} MB.` : null
+    const saveBlockedReason = !meta.name.trim() ? 'Give the skill a name in Details.' : !meta.description.trim() ? 'Say when to use the skill in Details.' : bytes > MAX_SKILL_FOLDER_BYTES ? `The skill is larger than ${MAX_SKILL_FOLDER_BYTES / 1024 / 1024} MB.` : null
 
     const change = (next: Partial<Draft>) => {
         setDraft(previous => ({ ...previous, ...next }))
         setDirty(true)
     }
 
+    const changeFiles = (next: EditorFile[]) => change(skillText(next) === skillText(files) ? { files: next } : { files: next, meta: readSkillMeta(next) })
+
+    const changeMeta = (next: SkillMeta) => {
+        const changed = { name: next.name !== meta.name ? next.name : undefined, description: next.description !== meta.description ? next.description : undefined }
+        change({ meta: next, files: withFrontmatter(files, changed) })
+    }
+
+    const addUploaded = (incoming: EditorFile[]) => {
+        changeFiles(mergeEditorFiles(files, incoming))
+        if (incoming[0]) setSelected(incoming[0].path)
+    }
+
     const upload = async (list: FileList, asFolder: boolean) => {
         try {
             const incoming = await filesFromDisk(list, asFolder)
-            change({ files: mergeEditorFiles(files, incoming) })
-            if (incoming[0]) setSelected(incoming[0].path)
             setError(null)
+            const replacesSkill = incoming.some(file => file.path === SKILL_MD && file.text !== skillText(files))
+            if (replacesSkill) setReplacingSkill(incoming)
+            else addUploaded(incoming)
         } catch (err) {
             setError(failure(err))
         }
@@ -152,7 +165,7 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
                     </TabsTrigger>
                 </TabsList>
                 <TabsContent value="details">
-                    <LibrarySkillDetailsTab files={files} tags={tags} onFilesChange={next => change({ files: next })} onTagsChange={next => change({ tags: next })} />
+                    <LibrarySkillDetailsTab meta={meta} tags={tags} onMetaChange={changeMeta} onTagsChange={next => change({ tags: next })} />
                 </TabsContent>
                 <TabsContent value="files" className="flex flex-col gap-4 md:flex-row md:items-start">
                     <SkillFileTree
@@ -162,7 +175,7 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
                         onAddFile={path => {
                             try {
                                 const added = addEmptyEditorFile(files, path)
-                                change({ files: added.files })
+                                changeFiles(added.files)
                                 setSelected(added.path)
                                 return null
                             } catch (err) {
@@ -175,11 +188,11 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
                         <SkillFilePane
                             key={current.path}
                             file={current}
-                            onChange={next => change({ files: files.map(file => (file.path === current.path ? next : file)) })}
+                            onChange={next => changeFiles(files.map(file => (file.path === current.path ? next : file)))}
                             onRename={to => {
                                 try {
                                     const renamed = renameEditorFile(files, current.path, to)
-                                    if (renamed !== files) change({ files: renamed })
+                                    if (renamed !== files) changeFiles(renamed)
                                     setSelected(checkedPath(to))
                                     return null
                                 } catch (err) {
@@ -187,7 +200,7 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
                                 }
                             }}
                             onRemove={() => {
-                                change({ files: files.filter(file => file.path !== current.path) })
+                                changeFiles(files.filter(file => file.path !== current.path))
                                 setSelected(SKILL_MD)
                             }}
                         />
@@ -202,6 +215,17 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved }: Libra
                 description="Nothing you changed in this editor has been saved. Leaving drops every edit, and the published skill stays as it was."
                 confirmLabel="Discard"
                 onConfirm={onBack}
+            />
+            <ConfirmDialog
+                open={replacingSkill !== null}
+                onOpenChange={open => !open && setReplacingSkill(null)}
+                title="Replace SKILL.md?"
+                description="The folder you picked has its own SKILL.md. Adding it replaces the name, the description and the instructions written here, along with any file of the same path."
+                confirmLabel="Replace"
+                onConfirm={() => {
+                    if (replacingSkill) addUploaded(replacingSkill)
+                    setReplacingSkill(null)
+                }}
             />
         </EditorFrame>
     )

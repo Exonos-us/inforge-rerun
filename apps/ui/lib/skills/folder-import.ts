@@ -56,10 +56,15 @@ async function readSkillAt(root: string, entries: Entry[]): Promise<SkillFolderI
     return { name, content: await skill.file.text(), files, skipped }
 }
 
+// Files an OS drops into folders on its own (Finder, Explorer): never part of a skill.
+export function isIgnoredSkillPath(path: string): boolean {
+    return path.split('/').some(part => IGNORED_NAMES.has(part))
+}
+
 function toEntries(fileList: FileList | File[]): Entry[] {
     return Array.from(fileList)
         .map(file => ({ file, path: file.webkitRelativePath || file.name }))
-        .filter(entry => entry.path && !entry.path.split('/').some(part => IGNORED_NAMES.has(part)))
+        .filter(entry => entry.path && !isIgnoredSkillPath(entry.path))
 }
 
 export async function readSkillFolders(fileList: FileList | File[]): Promise<SkillFolderImport[]> {
@@ -93,5 +98,19 @@ export async function readSkillFolderFiles(fileList: FileList | File[]): Promise
                 const bytes = new Uint8Array(await entry.file.arrayBuffer())
                 return { path: entry.path.slice(prefix.length), bytes, executable: looksExecutable(bytes) }
             })
+    )
+}
+
+// Files added to an open skill, with no SKILL.md of their own: each keeps its path inside the
+// picked folder, or its bare name when picked one by one.
+export async function readLooseSkillFiles(fileList: FileList | File[], asFolder: boolean): Promise<SkillFolderFile[]> {
+    const picked = Array.from(fileList)
+        .map(file => ({ file, path: (asFolder && file.webkitRelativePath) || file.name }))
+        .filter(entry => !isIgnoredSkillPath(entry.path))
+    return Promise.all(
+        picked.map(async entry => {
+            const bytes = new Uint8Array(await entry.file.arrayBuffer())
+            return { path: entry.path, bytes, executable: looksExecutable(bytes) }
+        })
     )
 }

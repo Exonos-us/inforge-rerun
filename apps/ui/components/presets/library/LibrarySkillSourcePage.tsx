@@ -19,7 +19,9 @@ type Picked = { agentId: string; slug: string }
 
 export function LibrarySkillSourcePage({ onBack, onSeed }: { onBack: () => void; onSeed: (seed: EditorFile[]) => void }) {
     const coworkers = useManageableCoworkers()
-    const [source, setSource] = useState<Source>(coworkers.length > 0 ? 'coworker' : 'write')
+    const [chosenSource, setChosenSource] = useState<Source | null>(null)
+    // The board fills in after mount: until a card is clicked, the default follows the coworkers.
+    const source = chosenSource ?? (coworkers.length > 0 ? 'coworker' : 'write')
     const [picked, setPicked] = useState<Picked | null>(null)
     const [busy, setBusy] = useState<'continue' | 'upload' | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -27,7 +29,7 @@ export function LibrarySkillSourcePage({ onBack, onSeed }: { onBack: () => void;
     const zipInput = useRef<HTMLInputElement>(null)
 
     const choose = (next: Source) => {
-        setSource(next)
+        setChosenSource(next)
         setPicked(null)
         setError(null)
     }

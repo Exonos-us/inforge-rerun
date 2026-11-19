@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_SKILL_FILE_BYTES, MAX_SKILL_REFERENCE_FILES, readSkillFolderFiles, readSkillFolders } from './folder-import'
+import { isIgnoredSkillPath, MAX_SKILL_FILE_BYTES, MAX_SKILL_REFERENCE_FILES, readLooseSkillFiles, readSkillFolderFiles, readSkillFolders } from './folder-import'
 
 function fakeFile(path: string, content: string): File {
     const file = new File([content], path.split('/').pop()!, { type: 'text/markdown' })
@@ -98,5 +98,26 @@ describe('readSkillFolderFiles', () => {
             ['assets/logo.png', false],
             ['run.sh', true],
         ])
+    })
+})
+
+describe('readLooseSkillFiles', () => {
+    it('leaves out the files the OS drops in a folder', async () => {
+        const files = [fakeFile('extra/notes.md', 'x'), fakeFile('extra/.DS_Store', 'x'), fakeFile('extra/img/Thumbs.db', 'x'), fakeFile('extra/run.sh', '#!/bin/sh\n')]
+        const read = await readLooseSkillFiles(files, true)
+        expect(read.map(file => [file.path, file.executable])).toEqual([
+            ['extra/notes.md', false],
+            ['extra/run.sh', true],
+        ])
+    })
+
+    it('uses the bare name for files picked one by one', async () => {
+        const read = await readLooseSkillFiles([fakeFile('extra/notes.md', 'x'), fakeFile('.DS_Store', 'x')], false)
+        expect(read.map(file => file.path)).toEqual(['notes.md'])
+    })
+
+    it('matches an ignored name in any segment', () => {
+        expect(isIgnoredSkillPath('a/.DS_Store')).toBe(true)
+        expect(isIgnoredSkillPath('a/DS_Store.md')).toBe(false)
     })
 })

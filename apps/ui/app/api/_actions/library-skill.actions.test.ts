@@ -98,7 +98,7 @@ function skillForm(files: { path: string; body: string | Blob }[], fields: Recor
     for (const [key, value] of Object.entries(fields)) form.set(key, value)
     files.forEach((file, index) => {
         form.set(`file:${index}:path`, file.path)
-        form.set(`file:${index}:body`, file.body)
+        form.set(`file:${index}:body`, typeof file.body === 'string' ? new Blob([file.body]) : file.body)
     })
     return form
 }
@@ -125,6 +125,15 @@ describe('saveLibrarySkillAction', () => {
         const result = await saveLibrarySkillAction(skillForm([{ path: 'SKILL.md', body: '---\nname: A\n---' }, { path: 'big.bin', body: huge }]))
         expect(result.ok).toBe(false)
         expect(read).not.toHaveBeenCalled()
+        expect(mocks.publishLibrarySkillRevision).not.toHaveBeenCalled()
+    })
+
+    it('refuses a body sent as a string, which multipart would have rewritten to CRLF', async () => {
+        const form = new FormData()
+        form.set('file:0:path', 'SKILL.md')
+        form.set('file:0:body', '---\nname: A\n---')
+        const result = await saveLibrarySkillAction(form)
+        expect(result.ok).toBe(false)
         expect(mocks.publishLibrarySkillRevision).not.toHaveBeenCalled()
     })
 

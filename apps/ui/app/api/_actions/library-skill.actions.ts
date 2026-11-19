@@ -93,19 +93,20 @@ function parseJson(raw: FormDataEntryValue | null, fallback: unknown): unknown {
     }
 }
 
-const formFileSchema = z.object({ path: z.string().min(1).max(1024), body: z.union([z.string(), z.instanceof(Blob)]), executable: z.boolean() })
+// A body is always a Blob: multipart encoding rewrites every newline of a string field to CRLF,
+// which breaks a script's shebang, so a string body is refused rather than stored altered.
+const formFileSchema = z.object({ path: z.string().min(1).max(1024), body: z.instanceof(Blob), executable: z.boolean() })
 
-// The browser sends the whole file set: text as strings, binaries as Blobs, each with its
-// executable flag, under `file:<index>:path`, `file:<index>:exec`, `file:<index>:body`. Every entry
-// is checked against the archive limits on its declared size before a single Blob is read.
+// The browser sends the whole file set as Blobs, each with its executable flag, under
+// `file:<index>:path`, `file:<index>:exec`, `file:<index>:body`. Every entry is checked against the
+// archive limits on its declared size before a single Blob is read.
 async function filesFromForm(form: FormData): Promise<{ ok: true; files: SkillFile[] } | { ok: false; error: string }> {
     const tally = createSkillArchiveTally()
     const entries: z.infer<typeof formFileSchema>[] = []
     for (let index = 0; form.has(`file:${index}:path`); index += 1) {
         const entry = formFileSchema.safeParse({ path: form.get(`file:${index}:path`), body: form.get(`file:${index}:body`), executable: form.get(`file:${index}:exec`) === '1' })
         if (!entry.success) return { ok: false, error: BAD_INPUT }
-        const size = typeof entry.data.body === 'string' ? Buffer.byteLength(entry.data.body) : entry.data.body.size
-        const error = tally.add({ path: entry.data.path, type: 'File', size })
+        const error = tally.add({ path: entry.data.path, type: 'File', size: entry.data.body.size })
         if (error) return { ok: false, error }
         entries.push(entry.data)
     }
@@ -113,8 +114,7 @@ async function filesFromForm(form: FormData): Promise<{ ok: true; files: SkillFi
     if (error) return { ok: false, error }
     const files: SkillFile[] = []
     for (const entry of entries) {
-        const bytes = typeof entry.body === 'string' ? new TextEncoder().encode(entry.body) : new Uint8Array(await entry.body.arrayBuffer())
-        files.push({ path: entry.path, bytes, executable: entry.executable })
+        files.push({ path: entry.path, bytes: new Uint8Array(await entry.body.arrayBuffer()), executable: entry.executable })
     }
     return { ok: true, files }
 }

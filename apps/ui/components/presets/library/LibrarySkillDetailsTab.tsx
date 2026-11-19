@@ -5,26 +5,26 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { parseSkillMeta } from '@/lib/presets/skill-markdown'
 
-import { SKILL_MD, withFrontmatter, type EditorFile } from './editor-files'
+import { SKILL_MD, type EditorFile } from './editor-files'
+
+type SkillMeta = { name: string; description: string }
 
 type LibrarySkillDetailsTabProps = {
-    files: EditorFile[]
+    meta: SkillMeta
     tags: string[]
-    onFilesChange: (files: EditorFile[]) => void
+    onMetaChange: (meta: SkillMeta) => void
     onTagsChange: (tags: string[]) => void
 }
 
-export function readSkillMeta(files: EditorFile[]): { name: string; description: string } {
+export function readSkillMeta(files: EditorFile[]): SkillMeta {
     return parseSkillMeta(files.find(file => file.path === SKILL_MD)?.text ?? '', '')
 }
 
 // Name and description live in SKILL.md's frontmatter; tags live on the library row only.
-export function LibrarySkillDetailsTab({ files, tags, onFilesChange, onTagsChange }: LibrarySkillDetailsTabProps) {
-    const meta = readSkillMeta(files)
-
+export function LibrarySkillDetailsTab({ meta, tags, onMetaChange, onTagsChange }: LibrarySkillDetailsTabProps) {
     return (
         <div className="flex max-w-2xl flex-col gap-4">
-            <Input id="library-skill-name" label="Name" placeholder="Write a status report" value={meta.name} onChange={event => onFilesChange(withFrontmatter(files, { ...meta, name: event.target.value }))} />
+            <Input id="library-skill-name" label="Name" placeholder="Write a status report" value={meta.name} onChange={event => onMetaChange({ ...meta, name: event.target.value })} />
             <Textarea
                 id="library-skill-description"
                 label="When to use it"
@@ -32,7 +32,7 @@ export function LibrarySkillDetailsTab({ files, tags, onFilesChange, onTagsChang
                 placeholder="When someone asks for the weekly status of a project…"
                 className="min-h-24 text-sm"
                 value={meta.description}
-                onChange={event => onFilesChange(withFrontmatter(files, { ...meta, description: event.target.value }))}
+                onChange={event => onMetaChange({ ...meta, description: event.target.value })}
             />
             <TagsEditor tags={tags} onChange={onTagsChange} idPrefix="library-skill" />
             <p className="text-xs text-muted-foreground">The instructions themselves are the body of SKILL.md, in the Files tab.</p>

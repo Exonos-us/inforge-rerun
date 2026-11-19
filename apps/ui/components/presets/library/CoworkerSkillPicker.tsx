@@ -1,18 +1,20 @@
 'use client'
 
 import { listSkillsAction } from '@/app/api/_actions/agent.actions'
+import { guarded } from '@/components/presets/action-guard'
+import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useTemplateContentLock } from '@/hooks/useTemplateContentLock'
 import type { IsoAgent } from '@/lib/board/types'
 import type { EngineSkillWithSource } from '@/lib/engine/types'
-import { CheckIcon, FileTextIcon, UserRoundIcon } from '@/lib/icons'
+import { CheckIcon, FileTextIcon, TriangleAlertIcon, UserRoundIcon } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { Badge, EmptyState, PanelRow, Skeleton } from '@rerun/ui/primitives'
 import { useEffect, useState } from 'react'
 
 type Picked = { agentId: string; slug: string }
-type Listing = { agentId: string; skills: EngineSkillWithSource[] }
+type Listing = { agentId: string; skills: EngineSkillWithSource[] | null }
 
 function filesLabel(skill: EngineSkillWithSource): string {
     if (skill.files.length === 0) return 'SKILL.md only'
@@ -20,22 +22,26 @@ function filesLabel(skill: EngineSkillWithSource): string {
 }
 
 export function CoworkerSkillPicker({ coworkers, picked, onPick }: { coworkers: IsoAgent[]; picked: Picked | null; onPick: (picked: Picked | null) => void }) {
-    const [agentId, setAgentId] = useState<string | null>(coworkers[0]?.id ?? null)
+    const [chosenId, setChosenId] = useState<string | null>(null)
     const [listing, setListing] = useState<Listing | null>(null)
+    const [attempt, setAttempt] = useState(0)
+    // The board fills in after mount, so the first coworker is read on every render, not once.
+    const agentId = coworkers.some(coworker => coworker.id === chosenId) ? chosenId : (coworkers[0]?.id ?? null)
     const locked = useTemplateContentLock(agentId ?? '')
 
     useEffect(() => {
         if (!agentId) return
         let current = true
-        void listSkillsAction(agentId).then(skills => current && setListing({ agentId, skills: skills.filter(skill => !skill.library) }))
+        void guarded(() => listSkillsAction(agentId)).then(skills => current && setListing({ agentId, skills: skills && skills.filter(skill => !skill.library) }))
         return () => {
             current = false
         }
-    }, [agentId])
+    }, [agentId, attempt])
 
     if (coworkers.length === 0) return <EmptyState icon={UserRoundIcon} title="No coworker you can manage" description="Only the coworkers in a Box you manage can lend a skill." />
 
-    const skills = listing?.agentId === agentId ? listing.skills : null
+    const loaded = listing?.agentId === agentId ? listing : null
+    const skills = loaded?.skills
 
     return (
         <div className="flex flex-col gap-3">
@@ -43,7 +49,7 @@ export function CoworkerSkillPicker({ coworkers, picked, onPick }: { coworkers: 
                 <Select
                     value={agentId ?? undefined}
                     onValueChange={next => {
-                        setAgentId(next)
+                        setChosenId(next)
                         onPick(null)
                     }}
                 >
@@ -60,7 +66,7 @@ export function CoworkerSkillPicker({ coworkers, picked, onPick }: { coworkers: 
                 </Select>
             </Field>
 
-            {skills === null ? (
+            {loaded === null ? (
                 <div className="flex flex-col gap-1.5">
                     {['w-28', 'w-36', 'w-24'].map(width => (
                         <div key={width} className="flex items-center gap-3 rounded-lg border p-3">
@@ -72,6 +78,24 @@ export function CoworkerSkillPicker({ coworkers, picked, onPick }: { coworkers: 
                         </div>
                     ))}
                 </div>
+            ) : !skills ? (
+                <EmptyState
+                    icon={TriangleAlertIcon}
+                    title="The skills could not be read"
+                    description="The coworker's machine did not answer."
+                    action={
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                                setListing(null)
+                                setAttempt(previous => previous + 1)
+                            }}
+                        >
+                            Try again
+                        </Button>
+                    }
+                />
             ) : skills.length === 0 ? (
                 <EmptyState icon={FileTextIcon} title="No skill to publish" description="This coworker has no skill of its own yet." />
             ) : (
