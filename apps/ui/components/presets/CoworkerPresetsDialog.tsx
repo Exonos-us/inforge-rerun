@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog'
 import { PanelDialogContent } from '@/components/dialogs/PanelDialogContent'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useManageableSpaceIds } from '@/hooks/useBoxAccess'
 import { PanelSteps } from '@/components/ui/panel-steps'
 import { StoreIcon, XIcon } from '@/lib/icons'
 import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
@@ -37,6 +38,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
     const [confirmingClose, setConfirmingClose] = useState(false)
     const focus = useWorkspaceSettingsStore(s => s.focus)
     const clearFocus = useWorkspaceSettingsStore(s => s.clearFocus)
+    const managesABox = useManageableSpaceIds().size > 0
 
     const loadLibrary = useCallback(async () => {
         const result = await listLibrarySkillsAction().catch(() => null)
@@ -146,7 +148,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                         ) : page.kind === 'build' ? (
                             <BuildCoworkerPage library={library} onBack={toList} onHired={close} onDirtyChange={setPageDirty} onBusyChange={setPageBusy} />
                         ) : (
-                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={() => setPage({ kind: 'build' })} />
+                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={managesABox ? () => setPage({ kind: 'build' }) : undefined} />
                         )}
                     </PanelSteps>
                 </div>

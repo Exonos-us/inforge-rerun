@@ -10,6 +10,7 @@ import { LibrarySkillUsedBy } from '@/components/presets/library/LibrarySkillUse
 import { TagRow } from '@/components/presets/store-parts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useManageableCoworkers } from '@/hooks/useManageableCoworkers'
 import { COMPACT_PROSE } from '@/lib/compact-prose'
 import { relativeDate } from '@/lib/data/friendly-columns'
 import { ChevronLeftIcon, FileTextIcon, TriangleAlertIcon } from '@/lib/icons'
@@ -38,6 +39,7 @@ type LibrarySkillDetailPageProps = {
 export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDeleted }: LibrarySkillDetailPageProps) {
     const [state, setState] = useState<State>({ status: 'loading' })
     const [dialog, setDialog] = useState<'add' | 'delete' | null>(null)
+    const canAddToCoworker = useManageableCoworkers().length > 0
 
     const load = useCallback(async () => setState(await fetchSkill(skillId)), [skillId])
 
@@ -99,9 +101,11 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
                 )
             }
             footer={
-                <Button size="sm" className="max-sm:w-full" onClick={() => setDialog('add')}>
-                    Add to a coworker…
-                </Button>
+                canAddToCoworker && (
+                    <Button size="sm" className="max-sm:w-full" onClick={() => setDialog('add')}>
+                        Add to a coworker…
+                    </Button>
+                )
             }
         >
             <AddLibrarySkillDialog open={dialog === 'add'} onOpenChange={open => setDialog(open ? 'add' : null)} skill={skill} links={links} onAdded={refresh} />
