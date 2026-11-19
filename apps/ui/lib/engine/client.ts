@@ -689,11 +689,12 @@ export async function supportsScheduleRename(conn: EngineConnection): Promise<bo
     return (await engineCapabilities(conn)).has(ENGINE_CAPABILITY_SCHEDULE_RENAME)
 }
 
-export type SkillArchivePutSupport = 'supported' | 'missing' | 'unreachable'
+export type SkillArchivePutSupport = 'supported' | 'missing' | 'unreachable' | 'failed'
 
 // Unlike the supports* gates, a box that does not answer is reported as such and never cached as a
-// box without capabilities: the library sync must tell an offline machine from an outdated one. An
-// empty cached set may be such a failure, so it is probed again.
+// box without capabilities: the library sync must tell an offline machine from an outdated one. Only
+// a health answer read whole without the capability is `missing`; an error status (401, 500) or an
+// unreadable answer is `failed`. An empty cached set may be such a failure, so it is probed again.
 export async function probeSkillArchivePut(conn: EngineConnection): Promise<SkillArchivePutSupport> {
     const cached = capabilityCache.get(conn.baseUrl)
     if (cached && cached.caps.size > 0 && Date.now() - cached.at < CAPABILITIES_TTL_MS) return cached.caps.has(ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT) ? 'supported' : 'missing'
@@ -702,7 +703,7 @@ export async function probeSkillArchivePut(conn: EngineConnection): Promise<Skil
         capabilityCache.set(conn.baseUrl, { caps, at: Date.now() })
         return caps.has(ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT) ? 'supported' : 'missing'
     } catch (err) {
-        return err instanceof EngineUnreachableError ? 'unreachable' : 'missing'
+        return err instanceof EngineUnreachableError ? 'unreachable' : 'failed'
     }
 }
 

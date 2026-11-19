@@ -21,6 +21,13 @@ type Skill = { id: string; workspace_id: number; name: string; revision: number;
 type Agent = { id: string; name: string; space_id: string; engine_agent_id: string | null }
 
 const UNEXPECTED_FAILURE_WARNING = 'Some company skills could not be synced. The next sync tries again.'
+const PROBE_FAILED_ERROR = 'The machine did not say whether it takes company skills'
+
+const PROBE_LINK_ERRORS: Record<Exclude<SkillArchivePutSupport, 'supported'>, string> = {
+    unreachable: 'offline',
+    missing: 'engine-too-old',
+    failed: PROBE_FAILED_ERROR,
+}
 
 export type LibrarySyncResult = { synced: number; removed: number; pending: number; warnings: string[] }
 
@@ -145,7 +152,7 @@ async function processLink(run: Run, link: Link, skill: Skill, agent: Agent | un
 
     const support = await once(run.gates, conn.baseUrl, () => probeSkillArchivePut(conn))
     if (support !== 'supported') {
-        await setLinkError(run, link, support === 'unreachable' ? 'offline' : 'engine-too-old')
+        await setLinkError(run, link, PROBE_LINK_ERRORS[support])
         run.result.pending += 1
         if (support === 'missing') warnEngineTooOld(run, conn)
         return

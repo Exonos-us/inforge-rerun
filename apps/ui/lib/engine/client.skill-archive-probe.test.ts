@@ -32,6 +32,17 @@ describe('probeSkillArchivePut', () => {
         expect(await probeSkillArchivePut(nextConn())).toBe('missing')
     })
 
+    it('reports an error status from the box as a failure, not as outdated, and does not cache it', async () => {
+        const conn = nextConn()
+        stubFetch(async () => Response.json({ error: 'unauthorized' }, { status: 401 }))
+        expect(await probeSkillArchivePut(conn)).toBe('failed')
+        stubFetch(async () => new Response('boom', { status: 500 }))
+        expect(await probeSkillArchivePut(conn)).toBe('failed')
+
+        stubFetch(async () => health([ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT]))
+        expect(await probeSkillArchivePut(conn)).toBe('supported')
+    })
+
     it('reuses a cached answer from a box that did answer', async () => {
         const conn = nextConn()
         const fetchMock = stubFetch(async () => health([ENGINE_CAPABILITY_SKILL_ARCHIVE_PUT]))

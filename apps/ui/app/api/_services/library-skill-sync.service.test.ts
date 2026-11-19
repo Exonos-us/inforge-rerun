@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => {
         EngineUnreachableError,
         putSkillArchive: vi.fn(async () => {}),
         deleteSkill: vi.fn(async () => {}),
-        probeSkillArchivePut: vi.fn(async (): Promise<'supported' | 'missing' | 'unreachable'> => 'supported'),
+        probeSkillArchivePut: vi.fn(async (): Promise<'supported' | 'missing' | 'unreachable' | 'failed'> => 'supported'),
         getSpaceConnection: vi.fn(async () => ({ baseUrl: 'https://engine.test', apiKey: 'k' })),
         downloadLibrarySkillArchive: vi.fn(async () => new Uint8Array([1])),
         listPrivateFilesDeep: vi.fn(async () => ['7/s/r5-x.tar.gz']),
@@ -209,6 +209,16 @@ describe('syncLibrarySkill, engine failures', () => {
 
         expect(result).toMatchObject({ pending: 1, warnings: [] })
         expect(linkWrites(db).map(write => write.payload)).toEqual([{ last_error: 'offline' }])
+    })
+
+    it('records a machine that answered its health check with an error as a failed sync, not as too old', async () => {
+        mocks.probeSkillArchivePut.mockResolvedValue('failed')
+        const db = setup([link('a')])
+        const result = await syncLibrarySkill(SKILL.id)
+
+        expect(mocks.putSkillArchive).not.toHaveBeenCalled()
+        expect(result).toMatchObject({ pending: 1, warnings: [] })
+        expect(linkWrites(db).map(write => write.payload)).toEqual([{ last_error: 'The machine did not say whether it takes company skills' }])
     })
 
     it('keeps an offline coworker behind', async () => {
