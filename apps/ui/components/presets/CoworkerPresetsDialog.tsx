@@ -7,7 +7,7 @@ import { PanelDialogContent } from '@/components/dialogs/PanelDialogContent'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PanelSteps } from '@/components/ui/panel-steps'
-import { StoreIcon } from '@/lib/icons'
+import { StoreIcon, XIcon } from '@/lib/icons'
 import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -32,7 +32,8 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
     const [store, setStore] = useState<PresetStoreView | null>(null)
     const [library, setLibrary] = useState<StoreLibrary | null>(null)
     const libraryFailedRef = useRef(false)
-    const pageDirtyRef = useRef(false)
+    const [pageDirty, setPageDirty] = useState(false)
+    const [pageBusy, setPageBusy] = useState(false)
     const [confirmingClose, setConfirmingClose] = useState(false)
     const focus = useWorkspaceSettingsStore(s => s.focus)
     const clearFocus = useWorkspaceSettingsStore(s => s.clearFocus)
@@ -72,21 +73,26 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
 
     const toList = () => setPage({ kind: 'list' })
     const close = () => onOpenChange(false)
-    const reportPageDirty = useCallback((dirty: boolean) => {
-        pageDirtyRef.current = dirty
-    }, [])
-    // Closing the store with X, Escape or a click outside would drop the editor's or builder's input.
+    // Closing the store with X, Escape or a click outside would drop the editor's or builder's input,
+    // and a hire in flight cannot be walked away from.
     const changeOpen = (next: boolean) => {
-        if (!next && pageDirtyRef.current) return setConfirmingClose(true)
+        if (!next && pageBusy) return
+        if (!next && pageDirty) return setConfirmingClose(true)
         onOpenChange(next)
     }
     const preset = page.kind === 'detail' ? (store?.presets.find(candidate => candidate.id === page.presetId) ?? null) : null
     const team = page.kind === 'project' || page.kind === 'team-form' ? (store?.teams.find(candidate => candidate.id === page.teamId) ?? null) : null
 
     return (
-        <Dialog open={open} onOpenChange={changeOpen}>
-            <PanelDialogContent className="sm:h-[min(52rem,88dvh)] sm:max-w-5xl">
-                <DialogHeader className="border-b px-4 py-4">
+        // A dirty page is not swipeable away on mobile: vaul would refuse the close half-dragged. The
+        // sheet then only closes through the X below, which asks first.
+        <Dialog open={open} onOpenChange={changeOpen} dismissible={!pageDirty && !pageBusy}>
+            <PanelDialogContent className="sm:h-[min(52rem,88dvh)] sm:max-w-5xl" showCloseButton={false}>
+                <DialogHeader className="relative border-b px-4 py-4">
+                    <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" disabled={pageBusy} onClick={() => changeOpen(false)}>
+                        <XIcon />
+                        <span className="sr-only">Close</span>
+                    </Button>
                     <div className="flex flex-wrap items-center gap-3">
                         <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted">
                             <StoreIcon className="size-4.5 text-muted-foreground" />
@@ -112,7 +118,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                         ) : page.kind === 'team-form' && store ? (
                             <TeamPresetFormPage store={store} team={team} onBack={toList} reload={load} />
                         ) : page.kind === 'save-coworker' ? (
-                            <SaveCoworkerPage store={store} onBack={toList} onCreated={presetId => setPage({ kind: 'detail', presetId })} reload={load} />
+                            <SaveCoworkerPage store={store} library={library} onBack={toList} onCreated={presetId => setPage({ kind: 'detail', presetId })} reload={load} />
                         ) : page.kind === 'skill' ? (
                             <LibrarySkillDetailPage
                                 skillId={page.skillId}
@@ -135,10 +141,10 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                                     await loadLibrary()
                                     setPage({ kind: 'skill', skillId })
                                 }}
-                                onDirtyChange={reportPageDirty}
+                                onDirtyChange={setPageDirty}
                             />
                         ) : page.kind === 'build' ? (
-                            <BuildCoworkerPage library={library} onBack={toList} onHired={close} onDirtyChange={reportPageDirty} />
+                            <BuildCoworkerPage library={library} onBack={toList} onHired={close} onDirtyChange={setPageDirty} onBusyChange={setPageBusy} />
                         ) : (
                             <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={() => setPage({ kind: 'build' })} />
                         )}
@@ -152,7 +158,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                 description="Nothing you typed on this page has been saved. Closing the store drops it."
                 confirmLabel="Discard"
                 onConfirm={() => {
-                    pageDirtyRef.current = false
+                    setPageDirty(false)
                     onOpenChange(false)
                 }}
             />

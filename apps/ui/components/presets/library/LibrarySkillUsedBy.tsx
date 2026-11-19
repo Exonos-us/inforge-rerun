@@ -38,7 +38,7 @@ export function LibrarySkillUsedBy({ skillId, revision, links, isAdmin, onChange
         if (result && !result.ok) toast.error(result.error)
         if (result?.ok) {
             const { sync } = result
-            if (sync.warnings.length > 0) toast.warning(sync.warnings.join('\n'))
+            if (sync.warnings.length > 0) sync.warnings.forEach(warning => toast.warning(warning))
             else if (sync.pending > 0) toast.info(`${sync.pending} coworker${sync.pending === 1 ? '' : 's'} could not be reached. They get the skill as soon as their machine answers.`)
             else toast.success(sync.synced > 0 ? `Synced ${sync.synced} coworker${sync.synced === 1 ? '' : 's'}` : 'Every coworker is up to date')
             await onChanged()

@@ -44,7 +44,8 @@ export function AddLibrarySkillDialog({ open, onOpenChange, skill, links, onAdde
     const boxName = (agent: IsoAgent) => spaces.find(space => space.id === agent.spaceId)?.name || UNNAMED_BOX_LABEL
     const matching = needle ? coworkers.filter(agent => agent.name.toLowerCase().includes(needle) || boxName(agent).toLowerCase().includes(needle)) : coworkers
     const visible = [...matching.filter(agent => !alreadyLinked.has(agent.id)), ...matching.filter(agent => alreadyLinked.has(agent.id))]
-    const pickedCoworkers = coworkers.filter(agent => picked.has(agent.id))
+    const pickedCoworkers = visible.filter(agent => picked.has(agent.id) && !alreadyLinked.has(agent.id))
+    const pickedIds = pickedCoworkers.map(agent => agent.id)
 
     const changeOpen = (next: boolean) => {
         if (adding) return
@@ -65,15 +66,15 @@ export function AddLibrarySkillDialog({ open, onOpenChange, skill, links, onAdde
 
     const add = async () => {
         setAdding(true)
-        const result = await guarded(() => addLibrarySkillToCoworkersAction({ skillId: skill.id, agentIds: [...picked] }))
+        const result = await guarded(() => addLibrarySkillToCoworkersAction({ skillId: skill.id, agentIds: pickedIds }))
         setAdding(false)
         if (!result) return
         if (!result.ok) {
             toast.error(result.error)
             return
         }
-        if (result.warnings.length > 0) toast.warning(result.warnings.join('\n'))
-        else toast.success(`Added to ${plural(picked.size, 'coworker')}`)
+        for (const warning of result.warnings) toast.warning(warning)
+        if (result.warnings.length === 0) toast.success(`Added to ${plural(pickedIds.length, 'coworker')}`)
         changeOpen(false)
         await onAdded()
     }
@@ -133,8 +134,8 @@ export function AddLibrarySkillDialog({ open, onOpenChange, skill, links, onAdde
                     <Button size="sm" variant="outline" disabled={adding} onClick={() => changeOpen(false)}>
                         Cancel
                     </Button>
-                    <Button size="sm" disabled={picked.size === 0} loading={adding} onClick={() => void add()}>
-                        {picked.size === 0 ? 'Add' : `Add to ${plural(picked.size, 'coworker')}`}
+                    <Button size="sm" disabled={pickedIds.length === 0} loading={adding} onClick={() => void add()}>
+                        {pickedIds.length === 0 ? 'Add' : `Add to ${plural(pickedIds.length, 'coworker')}`}
                     </Button>
                 </div>
             </PanelDialogContent>

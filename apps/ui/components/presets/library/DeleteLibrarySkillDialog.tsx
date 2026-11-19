@@ -3,6 +3,7 @@
 import { deleteLibrarySkillAction } from '@/app/api/_actions/library-skill.actions'
 import type { LibrarySkillLinkView, LibrarySkillView } from '@/app/api/_services/library-skill.service'
 import { guarded } from '@/components/presets/action-guard'
+import { Spinner } from '@/components/ui/spinner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { useBoardStore } from '@/stores/board.store'
 import { useState, type MouseEvent } from 'react'
@@ -37,7 +38,7 @@ export function DeleteLibrarySkillDialog({ open, onOpenChange, skill, links, onD
             toast.error(result.error)
             return
         }
-        if (result.sync.warnings.length > 0) toast.warning(result.sync.warnings.join('\n'))
+        if (result.sync.warnings.length > 0) result.sync.warnings.forEach(warning => toast.warning(warning))
         else if (result.sync.pending > 0) toast.info(`“${skill.name}” is deleted. ${result.sync.pending} coworker${result.sync.pending === 1 ? '' : 's'} lose it once their machine is back online.`)
         else toast.success(`“${skill.name}” is deleted`)
         onOpenChange(false)
@@ -65,7 +66,8 @@ export function DeleteLibrarySkillDialog({ open, onOpenChange, skill, links, onD
                 <AlertDialogFooter className="flex-wrap">
                     <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
                     <AlertDialogAction variant="destructive" disabled={deleting} onClick={event => void remove(event)}>
-                        {count === 0 ? 'Delete' : `Remove from ${count} and delete`}
+                        {deleting && <Spinner data-icon="inline-start" />}
+                        {deleting ? 'Deleting…' : count === 0 ? 'Delete' : `Remove from ${count} and delete`}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>

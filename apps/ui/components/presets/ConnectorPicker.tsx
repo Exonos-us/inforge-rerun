@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 // The apps a definition assigns, picked from the catalog: chips to remove, a search to add.
-export function ConnectorPicker({ value, onChange, emptyHint }: { value: string[]; onChange: (slugs: string[]) => void; emptyHint?: string }) {
+export function ConnectorPicker({ value, onChange, emptyHint, disabled }: { value: string[]; onChange: (slugs: string[]) => void; emptyHint?: string; disabled?: boolean }) {
     const { resolved } = useCatalogServices(value)
     const [picking, setPicking] = useState(false)
     const [query, setQuery] = useState('')
@@ -33,18 +33,18 @@ export function ConnectorPicker({ value, onChange, emptyHint }: { value: string[
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
                 {value.map(slug => (
-                    <button key={slug} type="button" title={`Remove ${resolved.get(slug)?.name ?? slug}`} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs hover:border-foreground/30" onClick={() => onChange(value.filter(other => other !== slug))}>
+                    <button key={slug} type="button" disabled={disabled} title={`Remove ${resolved.get(slug)?.name ?? slug}`} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs hover:border-foreground/30 disabled:pointer-events-none disabled:opacity-50" onClick={() => onChange(value.filter(other => other !== slug))}>
                         <Icon {...serviceIconProps(resolved.get(slug)?.icon ?? null, 'productivity')} size="xs" />
                         {resolved.get(slug)?.name ?? slug}
                         <span className="text-muted-foreground">✕</span>
                     </button>
                 ))}
-                <Button size="xs" variant="secondary" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+                <Button size="xs" variant="secondary" disabled={disabled} aria-expanded={picking} onClick={() => setPicking(!picking)}>
                     + Add app
                 </Button>
             </div>
             {value.length === 0 && !picking && emptyHint && <p className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">{emptyHint}</p>}
-            {picking && (
+            {picking && !disabled && (
                 <div aria-label="App catalog results" className="flex flex-col gap-1.5 rounded-md border p-3">
                     <Input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="Search the catalog — GitHub, Notion, Stripe…" className="h-8 text-xs" aria-label="Search apps" />
                     {catalog === null ? (

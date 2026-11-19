@@ -3,7 +3,7 @@
 import { buildCoworkerAction } from '@/app/api/_actions/library-skill.actions'
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog'
 import { guarded } from '@/components/presets/action-guard'
-import { BoxSelect } from '@/components/presets/BoxSelect'
+import { BoxSelect, useManageableSpaces } from '@/components/presets/BoxSelect'
 import { ConnectorPicker } from '@/components/presets/ConnectorPicker'
 import type { StoreLibrary } from '@/components/presets/PresetStoreList'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -27,14 +27,16 @@ type BuildCoworkerPageProps = {
     onBack: () => void
     onHired: () => void
     onDirtyChange: (dirty: boolean) => void
+    onBusyChange: (busy: boolean) => void
 }
 
 function plural(count: number, word: string): string {
     return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
-export function BuildCoworkerPage({ library, onBack, onHired, onDirtyChange }: BuildCoworkerPageProps) {
+export function BuildCoworkerPage({ library, onBack, onHired, onDirtyChange, onBusyChange }: BuildCoworkerPageProps) {
     const { workspace } = useSession()
+    const manageableSpaces = useManageableSpaces()
     const [name, setName] = useState('')
     const [role, setRole] = useState('')
     const [personality, setPersonality] = useState('')
@@ -50,15 +52,24 @@ export function BuildCoworkerPage({ library, onBack, onHired, onDirtyChange }: B
 
     // A layout effect: the store reads it on the very next keypress, Escape included.
     useLayoutEffect(() => {
-        onDirtyChange(dirty)
+        onDirtyChange(dirty || hiring)
         return () => onDirtyChange(false)
-    }, [dirty, onDirtyChange])
+    }, [dirty, hiring, onDirtyChange])
+
+    useLayoutEffect(() => {
+        onBusyChange(hiring)
+        return () => onBusyChange(false)
+    }, [hiring, onBusyChange])
 
     const skills = library?.skills ?? []
     const pickedSkills = skills.filter(skill => skillIds.has(skill.id))
     const trimmedName = name.trim()
-    const hireBlockedReason = !trimmedName ? 'Give the coworker a name.' : !spaceId ? 'Pick the Box it works in.' : null
-    const leave = () => (dirty && !hiring ? setConfirmingLeave(true) : onBack())
+    const hireBlockedReason = manageableSpaces.length === 0 ? 'You don’t manage any Box. Ask an admin.' : !trimmedName ? 'Give the coworker a name.' : !spaceId ? 'Pick the Box it works in.' : null
+    const leave = () => {
+        if (hiring) return
+        if (dirty) setConfirmingLeave(true)
+        else onBack()
+    }
 
     const toggleSkill = (skillId: string) =>
         setSkillIds(current => {
@@ -86,7 +97,7 @@ export function BuildCoworkerPage({ library, onBack, onHired, onDirtyChange }: B
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center gap-3 border-b px-3 py-2.5">
-                <Button aria-label="Back to the store" variant="ghost" size="icon-sm" className="shrink-0" onClick={leave}>
+                <Button aria-label="Back to the store" variant="ghost" size="icon-sm" className="shrink-0" onClick={leave} disabled={hiring}>
                     <ChevronLeftIcon className="size-4" />
                 </Button>
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -98,10 +109,10 @@ export function BuildCoworkerPage({ library, onBack, onHired, onDirtyChange }: B
             <PanelScroller className="flex flex-col gap-6 p-4">
                 <BuildStep number={1} title="Who it is">
                     <div className="grid gap-3 sm:grid-cols-2">
-                        <Input id="build-name" label="Name" value={name} onChange={event => setName(event.target.value)} placeholder="Delivery PM" maxLength={80} />
-                        <Input id="build-role" label="Role" value={role} onChange={event => setRole(event.target.value)} placeholder="Project manager" maxLength={200} />
+                        <Input id="build-name" label="Name" value={name} onChange={event => setName(event.target.value)} placeholder="Delivery PM" maxLength={80} disabled={hiring} />
+                        <Input id="build-role" label="Role" value={role} onChange={event => setRole(event.target.value)} placeholder="Project manager" maxLength={200} disabled={hiring} />
                     </div>
-                    <Textarea id="build-personality" label="Personality" optional helperText="Becomes the coworker’s SOUL.md." rows={3} value={personality} onChange={event => setPersonality(event.target.value)} placeholder="Calm, precise, writes short updates and flags risks early." />
+                    <Textarea id="build-personality" label="Personality" optional helperText="Becomes the coworker’s SOUL.md." rows={3} value={personality} onChange={event => setPersonality(event.target.value)} placeholder="Calm, precise, writes short updates and flags risks early." maxLength={20_000} disabled={hiring} />
                 </BuildStep>
 
                 <BuildStep number={2} title="Company skills" count={skillIds.size > 0 ? `${skillIds.size} picked` : undefined}>
@@ -110,17 +121,17 @@ export function BuildCoworkerPage({ library, onBack, onHired, onDirtyChange }: B
                 </BuildStep>
 
                 <BuildStep number={3} title="Connectors">
-                    <ConnectorPicker value={connectorSlugs} onChange={setConnectorSlugs} />
+                    <ConnectorPicker value={connectorSlugs} onChange={setConnectorSlugs} disabled={hiring} />
                     <p className="text-xs text-muted-foreground">Assigned, not set up: the coworker asks for each app’s keys on its own card.</p>
                 </BuildStep>
 
                 <BuildStep number={4} title="Where it works">
                     <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
                         <Field label="Box" htmlFor="build-space">
-                            <BoxSelect id="build-space" value={spaceId} onChange={setSpaceId} />
+                            <BoxSelect id="build-space" value={spaceId} onChange={setSpaceId} disabled={hiring} />
                         </Field>
                         <Field orientation="row" label="Also save to the store" helperText="Hire it again later from the store.">
-                            <Switch checked={saveToStore} onCheckedChange={setSaveToStore} aria-label="Also save to the store" />
+                            <Switch checked={saveToStore} onCheckedChange={setSaveToStore} disabled={hiring} aria-label="Also save to the store" />
                         </Field>
                     </div>
                 </BuildStep>
@@ -146,14 +157,7 @@ export function BuildCoworkerPage({ library, onBack, onHired, onDirtyChange }: B
                 </TooltipDisabledReason>
             </div>
 
-            <ConfirmDialog
-                open={confirmingLeave}
-                onOpenChange={setConfirmingLeave}
-                title="Discard this coworker?"
-                description="Nothing has been hired yet. Leaving drops the name, the picked skills and the connectors."
-                confirmLabel="Discard"
-                onConfirm={onBack}
-            />
+            <ConfirmDialog open={confirmingLeave} onOpenChange={setConfirmingLeave} title="Discard this coworker?" description="Nothing has been hired yet. Leaving drops the name, the picked skills and the connectors." confirmLabel="Discard" onConfirm={onBack} />
         </div>
     )
 }
