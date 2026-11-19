@@ -222,7 +222,7 @@ export async function addLibrarySkillToCoworkersAction(params: { skillId: string
         const agentIds = [...new Set(parsed.data.agentIds)]
         for (const agentId of agentIds) await assertAgentAccess(agentId, 'manage')
         await linkLibrarySkills(ctx.supabase, ctx.workspace.id, agentIds.map(agentId => ({ agentId, skillId })))
-        const { warnings, pending } = await syncLibrarySkill(skillId)
+        const { warnings, pending } = await syncLibrarySkill(skillId, { agentIds })
         return { ok: true, warnings, pending }
     } catch (err) {
         return { ok: false, error: message(err, 'Could not add the skill') }

@@ -255,12 +255,16 @@ async function syncLinks(run: Run, links: Link[], skills: Map<string, Skill>): P
     }
 }
 
-export async function syncLibrarySkill(skillId: string, options: { force?: boolean } = {}): Promise<LibrarySyncResult> {
+// `agentIds` narrows the run to those coworkers' links, so a caller only waits on (and hears about)
+// the coworkers it just touched.
+export async function syncLibrarySkill(skillId: string, options: { force?: boolean; agentIds?: string[] } = {}): Promise<LibrarySyncResult> {
     const supabase = createServiceRoleClient()
     const run = newRun(supabase, options.force ?? false)
+    if (options.agentIds?.length === 0) return run.result
     const { data: skill } = await selectMaybeSingle(supabase, 'library_skills', SKILL_COLUMNS, { id: skillId })
     if (!skill) return run.result
-    const { data: links, error } = await selectMany(supabase, 'agent_library_skills', LINK_COLUMNS, { skill_id: skillId })
+    const linkFilter = options.agentIds ? { skill_id: skillId, agent_id: options.agentIds } : { skill_id: skillId }
+    const { data: links, error } = await selectMany(supabase, 'agent_library_skills', LINK_COLUMNS, linkFilter)
     if (error || !links) return run.result
     await syncLinks(run, links, new Map([[skill.id, skill]]))
     await finishDeleteIfDone(supabase, skill)

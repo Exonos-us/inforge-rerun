@@ -201,7 +201,7 @@ describe('addLibrarySkillToCoworkersAction', () => {
         expect(mocks.assertAgentAccess).toHaveBeenCalledWith(AGENT_B, 'manage')
         expect(mocks.linkLibrarySkills).toHaveBeenCalledWith({}, 7, [{ agentId: AGENT_A, skillId: SKILL_A }, { agentId: AGENT_B, skillId: SKILL_A }])
         expect(mocks.syncLibrarySkill).toHaveBeenCalledOnce()
-        expect(mocks.syncLibrarySkill).toHaveBeenCalledWith(SKILL_A)
+        expect(mocks.syncLibrarySkill).toHaveBeenCalledWith(SKILL_A, { agentIds: [AGENT_A, AGENT_B] })
     })
 
     it('reports the coworkers whose machine did not answer', async () => {

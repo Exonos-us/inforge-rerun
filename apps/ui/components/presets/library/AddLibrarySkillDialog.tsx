@@ -74,7 +74,7 @@ export function AddLibrarySkillDialog({ open, onOpenChange, skill, links, onAdde
             return
         }
         for (const warning of result.warnings) toast.warning(warning)
-        if (result.warnings.length === 0 && result.pending > 0) toast.info(`Added to ${plural(pickedIds.length, 'coworker')}. ${plural(result.pending, 'coworker')} using it could not be reached: they get the skill as soon as their machine answers.`)
+        if (result.warnings.length === 0 && result.pending > 0) toast.info(`Added to ${plural(pickedIds.length, 'coworker')}. ${unreachedNote(result.pending, pickedIds.length)}`)
         else if (result.warnings.length === 0) toast.success(`Added to ${plural(pickedIds.length, 'coworker')}`)
         changeOpen(false)
         await onAdded()
@@ -157,4 +157,9 @@ function CoworkerCheckRow({ agent, detail, checked, disabled, onToggle }: Cowork
             </span>
         </label>
     )
+}
+
+function unreachedNote(pending: number, added: number): string {
+    if (pending >= added) return added === 1 ? 'Its machine could not be reached yet: it gets the skill as soon as the machine answers.' : 'Their machines could not be reached yet: they get the skill as soon as their machine answers.'
+    return `${pending} of them could not be reached yet: ${pending === 1 ? 'it gets' : 'they get'} the skill as soon as their machine answers.`
 }

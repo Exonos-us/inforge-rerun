@@ -93,7 +93,10 @@ function setup(links: Link[], options: Setup = {}) {
             }
             const skillId = eqArg(calls, 'skill_id')
             const agentId = eqArg(calls, 'agent_id')
-            return { data: links.filter(link => (skillId === undefined || link.skill_id === skillId) && (agentId === undefined || link.agent_id === agentId)) }
+            const agentIds = calls.find(call => call.method === 'in' && call.args[0] === 'agent_id')?.args[1] as string[] | undefined
+            return {
+                data: links.filter(link => (skillId === undefined || link.skill_id === skillId) && (agentId === undefined || link.agent_id === agentId) && (agentIds === undefined || agentIds.includes(link.agent_id))),
+            }
         }
         if (table === 'coworker_presets') return options.presets === 'error' ? READ_ERROR : { data: options.presets ?? [] }
         return undefined
@@ -144,6 +147,30 @@ describe('syncLibrarySkill, pushing', () => {
         setup([link('a', { synced_revision: 5 }), link('b', { synced_revision: 5 })])
         await syncLibrarySkill(SKILL.id, { force: true })
         expect(mocks.putSkillArchive).toHaveBeenCalledTimes(2)
+    })
+
+    it('pushes only the coworkers named, leaving the other links of the skill alone', async () => {
+        setup([link('a'), link('b'), link('c')])
+        const result = await syncLibrarySkill(SKILL.id, { agentIds: ['b'] })
+
+        expect(mocks.putSkillArchive).toHaveBeenCalledTimes(1)
+        expect(mocks.putSkillArchive).toHaveBeenCalledWith(expect.anything(), 'engine-b', SLUG, expect.any(Uint8Array))
+        expect(mocks.downloadLibrarySkillArchive).toHaveBeenCalledTimes(1)
+        expect(result).toMatchObject({ synced: 1, pending: 0 })
+    })
+
+    it('counts as pending only the named coworkers that could not be reached', async () => {
+        mocks.getSpaceConnection.mockRejectedValueOnce(new Error('down'))
+        setup([link('a'), link('b')])
+        const result = await syncLibrarySkill(SKILL.id, { agentIds: ['b'] })
+        expect(result).toMatchObject({ synced: 0, pending: 1 })
+    })
+
+    it('does nothing for an empty list of coworkers', async () => {
+        const db = setup([link('a')])
+        const result = await syncLibrarySkill(SKILL.id, { agentIds: [] })
+        expect(result).toMatchObject({ synced: 0, pending: 0 })
+        expect(db.calls).toHaveLength(0)
     })
 
     it('does not count a push as synced when the mark fails', async () => {
