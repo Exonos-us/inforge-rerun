@@ -46,6 +46,10 @@ export function isLibrarySkillSlug(slug: string): boolean {
     return LIBRARY_SKILL_SLUG.test(slug)
 }
 
+export function librarySkillIdOf(slug: string): string | null {
+    return isLibrarySkillSlug(slug) ? slug.slice('lib-'.length) : null
+}
+
 // The library pushes over these folders on every revision, so an edit made on the coworker would
 // be lost silently while the library still reads it as synced.
 export function librarySkillReadOnlyError(slug: string): string {

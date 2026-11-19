@@ -56,6 +56,7 @@ vi.mock('@/lib/engine/client', () => ({
 
 const { createServiceRoleClient } = await import('@/supabase/serviceRole')
 const engine = await import('@/lib/engine/client')
+const registry = await import('@/lib/services/registry')
 const actions = await import('./agent.actions')
 
 const conn = { baseUrl: 'https://engine.test', apiKey: 'key' }
@@ -135,6 +136,70 @@ describe('deleteSkillAction', () => {
         const result = await actions.deleteSkillAction(AGENT, 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11')
         expect(result.success).toBe(false)
         expect(engine.deleteSkill).not.toHaveBeenCalled()
+    })
+})
+
+describe('listSkillsAction', () => {
+    const LANDED = '0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11'
+    const OFFLINE = '1c9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a22'
+    const NEVER_PUSHED = '2d9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a33'
+    const FAILED = '3e9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a44'
+    const DELETING = '4f9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a55'
+    const engineSkill = (slug: string, name: string) => ({ slug, name, description: '', body: 'b', files: [] })
+    const shelfRow = (id: string, name: string, deleting = false) => ({ id, name, description: `${name} does it`, deleting_at: deleting ? '2026-11-19T10:00:00Z' : null })
+
+    function setup(links: { skill_id: string; last_error: string | null }[] | 'error') {
+        vi.mocked(registry.connectorSkillSlugs).mockReturnValue(new Set())
+        vi.mocked(engine.listSkills).mockResolvedValueOnce([engineSkill('brief', 'Brief'), engineSkill(`lib-${LANDED}`, 'landed-on-disk')])
+        const shelf = [shelfRow(LANDED, 'Weekly status'), shelfRow(OFFLINE, 'Invoices'), shelfRow(NEVER_PUSHED, 'Onboarding'), shelfRow(FAILED, 'Reports'), shelfRow(DELETING, 'Old', true)]
+        const db = fakeSupabase((table, calls) => {
+            if (table === 'agent_library_skills') return links === 'error' ? { data: null, error: { message: 'boom' } } : { data: links }
+            if (table === 'library_skills') {
+                const ids = calls.find(call => call.method === 'in')?.args[1] as string[]
+                return { data: shelf.filter(row => ids.includes(row.id)) }
+            }
+            return undefined
+        })
+        vi.mocked(createServiceRoleClient).mockReturnValue(db.client)
+    }
+
+    it('lists a linked skill that has not landed yet, with why, after the folders on the engine', async () => {
+        setup([
+            { skill_id: LANDED, last_error: null },
+            { skill_id: OFFLINE, last_error: 'offline' },
+            { skill_id: NEVER_PUSHED, last_error: null },
+            { skill_id: FAILED, last_error: 'disk full' },
+        ])
+        const skills = await actions.listSkillsAction(AGENT)
+
+        expect(skills.map(skill => [skill.slug, skill.library?.pending])).toEqual([
+            ['brief', undefined],
+            [`lib-${LANDED}`, undefined],
+            [`lib-${OFFLINE}`, 'offline'],
+            [`lib-${NEVER_PUSHED}`, 'not-synced'],
+            [`lib-${FAILED}`, 'failed'],
+        ])
+        expect(skills[1].library).toEqual({ skillId: LANDED, name: 'Weekly status', linked: true })
+        expect(skills[2]).toMatchObject({ name: 'Invoices', description: 'Invoices does it', files: [], fromConnector: false, library: { skillId: OFFLINE, name: 'Invoices', linked: true, pending: 'offline' } })
+    })
+
+    it('says when the machine is too old to take a company skill', async () => {
+        setup([{ skill_id: OFFLINE, last_error: 'engine-too-old' }])
+        const skills = await actions.listSkillsAction(AGENT)
+        expect(skills.at(-1)?.library?.pending).toBe('engine-too-old')
+    })
+
+    it('leaves out a skill being deleted from the library', async () => {
+        setup([{ skill_id: DELETING, last_error: null }])
+        const skills = await actions.listSkillsAction(AGENT)
+        expect(skills.map(skill => skill.slug)).toEqual(['brief', `lib-${LANDED}`])
+    })
+
+    it('keeps the folders on disk linked and adds no placeholder when the links cannot be read', async () => {
+        setup('error')
+        const skills = await actions.listSkillsAction(AGENT)
+        expect(skills.map(skill => skill.slug)).toEqual(['brief', `lib-${LANDED}`])
+        expect(skills[1].library).toEqual({ skillId: LANDED, name: 'Weekly status', linked: true })
     })
 })
 

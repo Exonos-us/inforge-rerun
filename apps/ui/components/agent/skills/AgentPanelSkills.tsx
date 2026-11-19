@@ -9,14 +9,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { TooltipDisabledReason } from '@/components/ui/tooltip'
 import { useCanManageAgent } from '@/hooks/useBoxAccess'
 import { BOX_MANAGE_REASON } from '@/lib/board/box-access'
-import type { EngineSkillWithSource } from '@/lib/engine/types'
+import type { EngineSkillWithSource, LibrarySkillPendingState } from '@/lib/engine/types'
 import { BlocksIcon, FileTextIcon, FolderUpIcon, Layers, Loader2Icon, PlusIcon, UploadIcon } from '@/lib/icons'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PanelList, PanelListHeader, PanelScroller } from '@/components/ui/panel-list'
 import { PanelRow } from '@/components/ui/panel-row'
 import { PanelSteps } from '@/components/ui/panel-steps'
 import { SkeletonPanelRows } from '@/components/ui/skeleton'
-import { Badge } from '@rerun/ui/primitives'
+import { useWorkspaceSettingsStore } from '@/stores/workspace-settings.store'
+import { Badge, type BadgeTone } from '@rerun/ui/primitives'
 import { MAX_SKILL_FILE_BYTES, readSkillFolders } from '@/lib/skills/folder-import'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -35,6 +36,18 @@ function readOnlyReasonOf(skill: EngineSkillWithSource): SkillReadOnlyReason | u
     return undefined
 }
 
+const PENDING_BADGES: Record<LibrarySkillPendingState, { label: string; tone: BadgeTone }> = {
+    'not-synced': { label: 'Not synced yet', tone: 'orange' },
+    offline: { label: 'Offline', tone: 'neutral' },
+    'engine-too-old': { label: 'Engine too old', tone: 'red' },
+    failed: { label: 'Sync failed', tone: 'red' },
+}
+
+function libraryFooterOf(library: NonNullable<EngineSkillWithSource['library']>): string {
+    if (library.pending) return 'Company skill · not on this coworker yet'
+    return library.linked ? 'Company skill · read-only' : 'Company skill, no longer linked'
+}
+
 function editViewOf(skill: EngineSkillWithSource): View {
     return { mode: 'edit', slug: skill.slug, readOnlyReason: readOnlyReasonOf(skill) }
 }
@@ -49,6 +62,7 @@ export function AgentPanelSkills({ agentId, focusSlug, onFocusConsumed }: AgentP
     const fileInputRef = useRef<HTMLInputElement>(null)
     const folderInputRef = useRef<HTMLInputElement>(null)
     const canManage = useCanManageAgent(agentId)
+    const openLibrarySkill = useWorkspaceSettingsStore(s => s.openLibrarySkill)
     const manageReason = canManage ? undefined : BOX_MANAGE_REASON
 
     // Kept in refs rather than in load's deps: the slug is honoured once, and the callback comes
@@ -63,7 +77,7 @@ export function AgentPanelSkills({ agentId, focusSlug, onFocusConsumed }: AgentP
         setLoading(true)
         const list = await listSkillsAction(agentId)
         setSkills(list)
-        setAgentSkillSummaries(agentId, list)
+        setAgentSkillSummaries(agentId, list.filter(skill => !skill.library?.pending))
         // Resolved here rather than in an effect: the row carries the readOnly flag, so the drill-in
         // has to wait for the list anyway.
         const requested = requestedSlugRef.current
@@ -208,16 +222,21 @@ export function AgentPanelSkills({ agentId, focusSlug, onFocusConsumed }: AgentP
                             {skills.map(skill => (
                                 <PanelRow
                                     key={skill.slug}
-                                    onClick={() => setView(editViewOf(skill))}
+                                    onClick={() => (skill.library?.pending ? openLibrarySkill(skill.library.skillId) : setView(editViewOf(skill)))}
                                     title={skill.library?.name ?? skill.name}
                                     description={skill.description}
-                                    footer={skill.library ? (skill.library.linked ? 'Company skill · read-only' : 'Company skill, no longer linked') : undefined}
+                                    footer={skill.library ? libraryFooterOf(skill.library) : undefined}
                                     actions={skill.library ? <LibrarySkillRowActions agentId={agentId} slug={skill.slug} library={skill.library} manageReason={manageReason} onChanged={load} /> : undefined}
                                     meta={
                                         <>
                                             {skill.library?.linked && (
                                                 <Badge size="xs" tone="green" glow={false} className="font-medium">
                                                     Company
+                                                </Badge>
+                                            )}
+                                            {skill.library?.pending && (
+                                                <Badge size="xs" tone={PENDING_BADGES[skill.library.pending].tone} glow={false}>
+                                                    {PENDING_BADGES[skill.library.pending].label}
                                                 </Badge>
                                             )}
                                             {skill.files.length > 0 && (

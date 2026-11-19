@@ -13,7 +13,7 @@ import { followCoworker } from '@/app/api/_services/notification-audience.servic
 import { getServerSession } from '@/supabase/session/getServerSession'
 import { deleteAgent, duplicateAgent, moveAgentToBox, renameAgent } from '@/app/api/_services/agent.service'
 import { syncAgentClient } from '@/app/api/_services/client.service'
-import { copyLibraryLinks, libraryLinksOfAgent, libraryNamesOf } from '@/app/api/_services/library-skill.service'
+import { copyLibraryLinks, libraryLinksOfAgent, libraryShelfOf, pendingLibraryState, type AgentLibraryLink, type LibraryShelfEntry } from '@/app/api/_services/library-skill.service'
 import { syncAgentLibrarySkills } from '@/app/api/_services/library-skill-sync.service'
 import { syncAgentProjectNote } from '@/app/api/_services/project-knowledge.service'
 import {
@@ -85,7 +85,7 @@ import type { StatsQuery, UsageTimeRange } from '@rerun/contracts'
 import { FOREMAN_AGENT_ID, statsQuerySchema } from '@rerun/contracts'
 import { LOCKED_DOWNLOAD_ERROR, LOCKED_WRITE_ERROR, sealAgentDetail, sealSchedule, sealSkill, sealSkillFile, sealTrigger } from '@/app/api/_services/agent-content.service'
 import { connectorMcpServerNames, connectorSkillOwners, connectorSkillSlugs, readRegistry } from '@/lib/services/registry'
-import { TEXT_FILE_PAGE_CHARS, connectorSkillReadOnlyError, isLibrarySkillSlug, librarySkillReadOnlyError } from '@rerun/contracts'
+import { TEXT_FILE_PAGE_CHARS, connectorSkillReadOnlyError, isLibrarySkillSlug, librarySkillIdOf, librarySkillReadOnlyError } from '@rerun/contracts'
 import { nextRunAt } from '@/lib/schedules/cron'
 import { latestOutcomes, type TaskOutcome } from '@/lib/schedules/outcomes'
 import { selectMany } from '@/supabase/supabase-helpers'
@@ -403,13 +403,25 @@ async function connectorSkillError(conn: EngineConnection, engineAgentId: string
     return owner ? connectorSkillReadOnlyError(slug, owner) : null
 }
 
-async function libraryFoldersOf(agentId: string, libraryIds: string[]): Promise<{ linked: Set<string>; names: Map<string, string> }> {
-    if (libraryIds.length === 0) return { linked: new Set(), names: new Map() }
+async function libraryStateOf(agentId: string, folderIds: string[]): Promise<{ links: AgentLibraryLink[] | null; shelf: Map<string, LibraryShelfEntry> }> {
     const supabase = createServiceRoleClient()
     const workspaceId = await requireWorkspaceId()
-    const [links, names] = await Promise.all([libraryLinksOfAgent(supabase, agentId).catch(() => null), libraryNamesOf(supabase, workspaceId, libraryIds)])
-    // An unreadable link table must not turn linked folders into removable orphans.
-    return { linked: new Set(links ? links.map(link => link.skillId) : libraryIds), names }
+    const links = await libraryLinksOfAgent(supabase, agentId).catch(() => null)
+    const shelf = await libraryShelfOf(supabase, workspaceId, [...new Set([...folderIds, ...(links ?? []).map(link => link.skillId)])])
+    return { links, shelf }
+}
+
+// A linked skill whose folder has not landed yet, listed so the coworker's panel says why.
+function pendingLibraryRow(link: AgentLibraryLink, entry: LibraryShelfEntry): EngineSkillWithSource {
+    return {
+        slug: link.slug,
+        name: entry.name,
+        description: entry.description,
+        body: '',
+        files: [],
+        fromConnector: false,
+        library: { skillId: link.skillId, name: entry.name, linked: true, pending: pendingLibraryState(link.lastError) },
+    }
 }
 
 export async function listSkillsAction(agentId: string): Promise<EngineSkillWithSource[]> {
@@ -417,15 +429,23 @@ export async function listSkillsAction(agentId: string): Promise<EngineSkillWith
         const { conn, engineAgentId, contentLocked } = await getAgentChatTarget(agentId)
         const [skills, registry] = await Promise.all([engineListSkills(conn, engineAgentId), readRegistry(conn, engineAgentId)])
         const fromConnector = connectorSkillSlugs(registry)
-        const libraryIds = skills.filter(skill => isLibrarySkillSlug(skill.slug)).map(skill => skill.slug.slice('lib-'.length))
-        const { linked, names } = await libraryFoldersOf(agentId, libraryIds)
+        const folderIds = skills.flatMap(skill => librarySkillIdOf(skill.slug) ?? [])
+        const { links, shelf } = await libraryStateOf(agentId, folderIds)
+        // An unreadable link table must not turn linked folders into removable orphans.
+        const linked = new Set(links ? links.map(link => link.skillId) : folderIds)
         // The listing carries every body, so it is sealed like the editor is: what stays readable
         // here is the shelf (names and descriptions), not what is written on the pages. A library
         // folder with no live link is an orphan, which the panel offers to remove.
-        return skills.map(s => {
-            const skillId = isLibrarySkillSlug(s.slug) ? s.slug.slice('lib-'.length) : null
-            return { ...sealSkill(s, contentLocked), fromConnector: fromConnector.has(s.slug), library: skillId ? { skillId, name: names.get(skillId) ?? s.name, linked: linked.has(skillId) } : null }
+        const listed = skills.map((s): EngineSkillWithSource => {
+            const skillId = librarySkillIdOf(s.slug)
+            return { ...sealSkill(s, contentLocked), fromConnector: fromConnector.has(s.slug), library: skillId ? { skillId, name: shelf.get(skillId)?.name ?? s.name, linked: linked.has(skillId) } : null }
         })
+        const landed = new Set(folderIds)
+        const pending = (links ?? []).flatMap(link => {
+            const entry = shelf.get(link.skillId)
+            return !landed.has(link.skillId) && entry && !entry.deleting ? [pendingLibraryRow(link, entry)] : []
+        })
+        return [...listed, ...pending]
     } catch {
         return []
     }

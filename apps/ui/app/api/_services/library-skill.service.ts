@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Database } from '@/app/api/database.types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { librarySkillSlug } from '@rerun/contracts'
+import type { LibrarySkillPendingState } from '@/lib/engine/types'
 import { randomUuid } from '@/lib/random-uuid'
 import { packSkill, readSkillArchive, toEditableFiles, type EditableSkillFile, type SkillFile, type SkillManifestEntry } from '@/lib/skills/archive'
 import { downloadPrivateFile, removePrivateFiles, uploadPrivateFile } from '@/lib/storage/private'
@@ -254,14 +255,24 @@ export async function liveLibrarySkillIds(supabase: SupabaseClient<Database>, wo
     return (data ?? []).map(row => row.id)
 }
 
-export async function libraryLinksOfAgent(supabase: SupabaseClient<Database>, agentId: string): Promise<{ skillId: string; slug: string }[]> {
-    const { data, error } = await selectMany(supabase, 'agent_library_skills', ['skill_id'] as const, { agent_id: agentId, removing: false })
+export type AgentLibraryLink = { skillId: string; slug: string; lastError: string | null }
+
+export async function libraryLinksOfAgent(supabase: SupabaseClient<Database>, agentId: string): Promise<AgentLibraryLink[]> {
+    const { data, error } = await selectMany(supabase, 'agent_library_skills', ['skill_id', 'last_error'] as const, { agent_id: agentId, removing: false })
     if (error) throw new Error(error.message)
-    return (data ?? []).map(row => ({ skillId: row.skill_id, slug: librarySkillSlug(row.skill_id) }))
+    return (data ?? []).map(row => ({ skillId: row.skill_id, slug: librarySkillSlug(row.skill_id), lastError: row.last_error }))
 }
 
-export async function libraryNamesOf(supabase: SupabaseClient<Database>, workspaceId: number, skillIds: string[]): Promise<Map<string, string>> {
+export function pendingLibraryState(lastError: string | null): LibrarySkillPendingState {
+    if (lastError === 'offline') return 'offline'
+    if (lastError === 'engine-too-old') return 'engine-too-old'
+    return lastError ? 'failed' : 'not-synced'
+}
+
+export type LibraryShelfEntry = { name: string; description: string; deleting: boolean }
+
+export async function libraryShelfOf(supabase: SupabaseClient<Database>, workspaceId: number, skillIds: string[]): Promise<Map<string, LibraryShelfEntry>> {
     if (skillIds.length === 0) return new Map()
-    const { data } = await selectMany(supabase, 'library_skills', ['id', 'name'] as const, { id: skillIds, workspace_id: workspaceId })
-    return new Map((data ?? []).map(row => [row.id, row.name]))
+    const { data } = await selectMany(supabase, 'library_skills', ['id', 'name', 'description', 'deleting_at'] as const, { id: skillIds, workspace_id: workspaceId })
+    return new Map((data ?? []).map(row => [row.id, { name: row.name, description: row.description, deleting: row.deleting_at !== null }]))
 }

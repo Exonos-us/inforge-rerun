@@ -166,7 +166,9 @@ export type EngineMemory = Memory
 export type EngineFileEntry = FileEntry
 export type EngineFileContent = FileContent
 export type EngineSkill = Skill
-export type EngineSkillWithSource = EngineSkill & { fromConnector: boolean; library: { skillId: string; name: string; linked: boolean } | null }
+// Why a linked company skill has no folder on the coworker yet.
+export type LibrarySkillPendingState = 'not-synced' | 'offline' | 'engine-too-old' | 'failed'
+export type EngineSkillWithSource = EngineSkill & { fromConnector: boolean; library: { skillId: string; name: string; linked: boolean; pending?: LibrarySkillPendingState } | null }
 export type EngineSkillSummary = z.infer<typeof engineSkillSummarySchema>
 export type EngineSkillFilePayload = SkillFilePayload
 export type EngineSkillProposal = SkillProposal
