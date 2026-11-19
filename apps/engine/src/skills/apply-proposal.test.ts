@@ -134,6 +134,20 @@ describe('applySkillProposal', () => {
         expect(after?.status).toBe('failed')
         expect(after?.error).toContain('no longer exists')
     })
+
+    it('fails on a company library skill and leaves it untouched', async () => {
+        const LIB = 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11'
+        await writeSkillFolder(id, { slug: LIB, name: 'Weekly status', description: 'd', body: 'original', files: [] })
+        const before = await readFile(resolve(skillDir(id, LIB), 'SKILL.md'), 'utf8')
+        const row = await accepted({ mode: 'edit', slug: LIB, title: 'Weekly status' })
+
+        await applySkillProposal(agent, row)
+
+        const after = await getSkillProposal(id, row.id)
+        expect(after?.status).toBe('failed')
+        expect(after?.error).toContain("company's skill library")
+        expect(await readFile(resolve(skillDir(id, LIB), 'SKILL.md'), 'utf8')).toBe(before)
+    })
 })
 
 // The agent follows the box default, which is the keyless Rerun connection, while the user chats

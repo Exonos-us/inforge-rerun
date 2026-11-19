@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { connectorSkillReadOnlyError } from '@rerun/contracts'
+import { connectorSkillReadOnlyError, isLibrarySkillSlug, librarySkillReadOnlyError } from '@rerun/contracts'
 import { modelFor } from '../agents/providers.js'
 import { isUsable, resolveRunModel } from '../agents/availability.js'
 import { ensureCliAuth } from '../connections/cli-auth.js'
@@ -76,6 +76,7 @@ export async function applySkillProposal(agent: LoadedAgent, row: SkillProposalR
 
         release = await ensureCliAuth(provider, connection)
         const { name, description, body, slug } = await draft(writer, row, AbortSignal.timeout(APPLY_TIMEOUT_MS))
+        if (isLibrarySkillSlug(slug)) throw new Error(librarySkillReadOnlyError(slug))
         const service = (await connectorSkillOwners(agent.id)).get(slug)
         if (service) throw new Error(connectorSkillReadOnlyError(slug, service))
 

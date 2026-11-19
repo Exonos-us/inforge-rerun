@@ -77,6 +77,18 @@ describe('PATCH /agents/:id with a new name', () => {
         expect(leadDetail.soul).toContain('ask @ranger')
     })
 
+    it('leaves a company library skill as the library wrote it', async () => {
+        const scout = await createAgent('scout2', 'Scout')
+        const lead = await createAgent('lead2', 'Lead')
+        const LIB = 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11'
+        await mkdir(resolve(skillsDir(lead), LIB), { recursive: true })
+        await writeFile(resolve(skillsDir(lead), LIB, 'SKILL.md'), 'Hand the research to @Scout.\n', 'utf8')
+
+        const res = await send('PATCH', `/agents/${scout}`, { name: 'ranger2', displayName: 'Ranger' })
+        expect(res.status).toBe(200)
+        expect(await readFile(resolve(skillsDir(lead), LIB, 'SKILL.md'), 'utf8')).toBe('Hand the research to @Scout.\n')
+    })
+
     it('leaves the soul alone when the same patch brings a new one', async () => {
         const id = await createAgent('echo', 'Echo')
         const res = await send('PATCH', `/agents/${id}`, { name: 'delta', displayName: 'Delta', soul: 'You are Echo, still.' })

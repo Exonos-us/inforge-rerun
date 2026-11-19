@@ -3,7 +3,7 @@ import type { Context } from 'hono'
 import { Readable } from 'node:stream'
 import { z } from 'zod'
 import { create } from 'tar'
-import { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, isLibrarySkillSlug, skillFilePayloadSchema } from '@rerun/contracts'
+import { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, isLibrarySkillSlug, librarySkillReadOnlyError, skillFilePayloadSchema } from '@rerun/contracts'
 import { deleteSkill, listSkillSummaries, listSkills, parseSkillMarkdown, readSkill, skillExists, writeSkill, writeSkillFolder } from '../../skills/loader.js'
 import { putSkillFolderFromArchive, SkillArchiveError } from '../../skills/archive-put.js'
 import { skillDir, skillsDir } from '../../config/paths.js'
@@ -35,6 +35,8 @@ export function createSkillFilesRouter(): Hono {
     router.use('*', async (c, next) => {
         const path = c.req.query('path')?.replace(/^\.\//, '')
         if (c.req.method === 'DELETE' && path === 'SKILL.md') throw badRequest('Delete the whole skill instead of its SKILL.md')
+        const slug = c.req.param('slug')
+        if (slug && isLibrarySkillSlug(slug) && c.req.method !== 'GET' && c.req.method !== 'HEAD') return c.json({ error: librarySkillReadOnlyError(slug) }, 403)
         await next()
     })
     router.route(
@@ -76,6 +78,7 @@ skillRoutes.post('/import', async c => {
             overwrite: z.boolean().default(false),
         })
         .parse(await c.req.json())
+    if (input.slug && isLibrarySkillSlug(input.slug)) return c.json({ error: librarySkillReadOnlyError(input.slug) }, 403)
 
     const sizeError = skillImportSizeError([
         { path: 'SKILL.md', bytes: Buffer.byteLength(input.content, 'utf8') },
@@ -149,6 +152,7 @@ skillRoutes.put('/:slug/archive', async c => {
 skillRoutes.patch('/:slug', async c => {
     const agentId = requireAgent(c)
     const slug = c.req.param('slug')
+    if (isLibrarySkillSlug(slug)) return c.json({ error: librarySkillReadOnlyError(slug) }, 403)
     if (!skillExists(agentId, slug)) return c.json({ error: 'skill not found' }, 404)
     const current = await readSkill(agentId, slug)
     const body = z.object({ description: z.string().optional(), body: z.string().optional() }).parse(await c.req.json())

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { isLibrarySkillSlug } from '@rerun/contracts'
 import { brainDbPath, installPath, schedulesDir, skillsDir, soulPath, triggersDir, agentDir } from '../config/paths.js'
 import { listAgentIndex } from '../db/repos/agents.js'
 import { rewriteMemoryText } from '../db/repos/memories.js'
@@ -53,7 +54,7 @@ async function markdownSlugs(dir: string): Promise<string[]> {
 async function skillFiles(id: string): Promise<string[]> {
     if (!existsSync(skillsDir(id))) return []
     const entries = await readdir(skillsDir(id), { withFileTypes: true })
-    return entries.filter(e => e.isDirectory()).map(e => resolve(skillsDir(id), e.name, 'SKILL.md'))
+    return entries.filter(e => e.isDirectory() && !isLibrarySkillSlug(e.name)).map(e => resolve(skillsDir(id), e.name, 'SKILL.md'))
 }
 
 // Only the live memories: `memory/archive` is what the agent let go of, and stays as it was.

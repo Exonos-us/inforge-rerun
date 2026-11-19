@@ -258,3 +258,26 @@ describe('connector skills', () => {
         expect(await run('skill_delete', { slug: 'mine' })).toContain('Deleted skill mine')
     })
 })
+
+describe('a library skill', () => {
+    const LIB = 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11'
+
+    beforeAll(async () => {
+        await mkdir(skillDir(id, LIB), { recursive: true })
+        await writeFile(resolve(skillDir(id, LIB), 'SKILL.md'), '---\nname: Weekly status\ndescription: d\n---\n\nbody\n', 'utf8')
+    })
+
+    it.each([
+        ['skill_update', { slug: LIB, body: 'x' }],
+        ['skill_delete', { slug: LIB }],
+        ['skill_write_file', { slug: LIB, path: 'x.md', content: 'x' }],
+        ['skill_delete_file', { slug: LIB, path: 'x.md' }],
+        ['skill_edit', { slug: LIB, oldString: 'body', newString: 'x' }],
+    ])('%s refuses it', async (tool, args) => {
+        expect(await run(tool, args)).toMatch(/company's skill library/)
+    })
+
+    it('skill_read still reads it', async () => {
+        expect(await run('skill_read', { slug: LIB })).toContain('body')
+    })
+})

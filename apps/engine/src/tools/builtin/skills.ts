@@ -3,7 +3,7 @@ import { cp, lstat, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
-import { connectorSkillReadOnlyError } from '@rerun/contracts'
+import { connectorSkillReadOnlyError, isLibrarySkillSlug, librarySkillReadOnlyError } from '@rerun/contracts'
 import { parseFrontmatter } from '../../skills/frontmatter.js'
 import { deleteSkill, deleteSkillFile, listSkills, readSkill, resolveSkillFile, skillExists, writeSkill, writeSkillFile } from '../../skills/loader.js'
 import { paginateText } from '../../files/store.js'
@@ -23,6 +23,7 @@ export function skillTools(ctx: RunContext): ToolSet {
     // Read at call time, not once per run: a connector installed mid-conversation must protect
     // its skills from the very next tool call.
     async function readOnlyReason(slug: string): Promise<string | null> {
+        if (isLibrarySkillSlug(slug)) return librarySkillReadOnlyError(slug)
         const service = (await connectorSkillOwners(id)).get(slug)
         return service ? connectorSkillReadOnlyError(slug, service) : null
     }
