@@ -20,6 +20,10 @@ const mocks = vi.hoisted(() => {
         liveLibrarySkillIds: vi.fn(async (_s: unknown, _w: number, ids: string[]) => ids),
         linkLibrarySkills: vi.fn(async () => {}),
         libraryLinksOfAgent: vi.fn(async (): Promise<{ skillId: string; slug: string }[]> => []),
+        getLibrarySkill: vi.fn(async (): Promise<{ id: string } | null> => ({ id: SKILL_A })),
+        markLibrarySkillUnlinked: vi.fn(async () => {}),
+        markLibrarySkillDeleting: vi.fn(async () => {}),
+        openLibrarySkillFiles: vi.fn(async () => ({ revision: 1, tags: [], files: [] })),
         publishLibrarySkillRevision: vi.fn(async () => ({ ok: true, skillId: SKILL_A, revision: 1 })),
         syncAgentLibrarySkills: vi.fn(async () => ({ synced: 1, removed: 0, pending: 0, warnings: [] })),
         syncLibrarySkill: vi.fn(async () => ({ synced: 0, removed: 0, pending: 0, warnings: [] })),
@@ -40,6 +44,11 @@ vi.mock('@/app/api/_services/library-skill.service', () => ({
     liveLibrarySkillIds: mocks.liveLibrarySkillIds,
     linkLibrarySkills: mocks.linkLibrarySkills,
     libraryLinksOfAgent: mocks.libraryLinksOfAgent,
+    getLibrarySkill: mocks.getLibrarySkill,
+    markLibrarySkillUnlinked: mocks.markLibrarySkillUnlinked,
+    markLibrarySkillDeleting: mocks.markLibrarySkillDeleting,
+    openLibrarySkillFiles: mocks.openLibrarySkillFiles,
+    listLibrarySkillLinks: vi.fn(async () => []),
     publishLibrarySkillRevision: mocks.publishLibrarySkillRevision,
 }))
 vi.mock('@/app/api/_services/library-skill-sync.service', () => ({ syncAgentLibrarySkills: mocks.syncAgentLibrarySkills, syncLibrarySkill: mocks.syncLibrarySkill }))
@@ -50,7 +59,7 @@ vi.mock('@/lib/skills/archive', () => ({ readSkillArchive: mocks.readSkillArchiv
 vi.mock('@/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('@/supabase/serviceRole', () => ({ createServiceRoleClient: vi.fn(() => ({})) }))
 
-const { addLibrarySkillToCoworkersAction, buildCoworkerAction, readCoworkerSkillAction, readZipSkillAction, removeOrphanLibrarySkillAction, saveLibrarySkillAction } = await import('./library-skill.actions')
+const { addLibrarySkillToCoworkersAction, buildCoworkerAction, deleteLibrarySkillAction, openLibrarySkillForEditAction, readCoworkerSkillAction, readZipSkillAction, removeOrphanLibrarySkillAction, saveLibrarySkillAction, syncLibrarySkillNowAction, unlinkLibrarySkillAction } = await import('./library-skill.actions')
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -153,6 +162,19 @@ describe('readCoworkerSkillAction', () => {
         expect(mocks.fetchSkillArchive).not.toHaveBeenCalled()
     })
 
+    it('is refused to a member who is not an admin', async () => {
+        mocks.requireAdminContext.mockRejectedValueOnce(new mocks.AuthorizationError('Only workspace admins can publish, edit or delete company skills.'))
+        const result = await readCoworkerSkillAction({ agentId: AGENT_A, slug: 'notes' })
+        expect(result.ok).toBe(false)
+        expect(mocks.getAgentChatTarget).not.toHaveBeenCalled()
+    })
+
+    it('refuses a slug that is not a skill folder name', async () => {
+        expect((await readCoworkerSkillAction({ agentId: AGENT_A, slug: '..' })).ok).toBe(false)
+        expect((await readCoworkerSkillAction({ agentId: AGENT_A, slug: '../x' })).ok).toBe(false)
+        expect(mocks.fetchSkillArchive).not.toHaveBeenCalled()
+    })
+
     it('reads the skill of a coworker the admin manages', async () => {
         const result = await readCoworkerSkillAction({ agentId: AGENT_A, slug: 'notes' })
         expect(result.ok).toBe(true)
@@ -169,6 +191,8 @@ describe('addLibrarySkillToCoworkersAction', () => {
         expect(mocks.assertAgentAccess).toHaveBeenCalledWith(AGENT_A, 'manage')
         expect(mocks.assertAgentAccess).toHaveBeenCalledWith(AGENT_B, 'manage')
         expect(mocks.linkLibrarySkills).toHaveBeenCalledWith({}, 7, [{ agentId: AGENT_A, skillId: SKILL_A }, { agentId: AGENT_B, skillId: SKILL_A }])
+        expect(mocks.syncLibrarySkill).toHaveBeenCalledOnce()
+        expect(mocks.syncLibrarySkill).toHaveBeenCalledWith(SKILL_A)
     })
 
     it('links nothing when one coworker is out of reach', async () => {
@@ -187,10 +211,50 @@ describe('removeOrphanLibrarySkillAction', () => {
         expect(mocks.deleteSkill).not.toHaveBeenCalled()
     })
 
+    it('removes nothing when the links cannot be read', async () => {
+        mocks.libraryLinksOfAgent.mockRejectedValueOnce(new Error('connection reset'))
+        const result = await removeOrphanLibrarySkillAction({ agentId: AGENT_A, slug: `lib-${SKILL_A}` })
+        expect(result).toEqual({ ok: false, error: 'connection reset' })
+        expect(mocks.deleteSkill).not.toHaveBeenCalled()
+    })
+
     it('removes an orphan folder of a coworker the member manages', async () => {
         const result = await removeOrphanLibrarySkillAction({ agentId: AGENT_A, slug: `lib-${SKILL_A}` })
         expect(result).toEqual({ ok: true })
         expect(mocks.getAgentChatTarget).toHaveBeenCalledWith(AGENT_A, 'manage')
         expect(mocks.deleteSkill).toHaveBeenCalledWith({}, 'eng-a', `lib-${SKILL_A}`)
+    })
+})
+
+describe('unlinkLibrarySkillAction', () => {
+    it('checks manage on the coworker before unlinking', async () => {
+        mocks.assertAgentAccess.mockRejectedValueOnce(new Error('Only an admin or a manager of this Box can do this'))
+        const refused = await unlinkLibrarySkillAction({ agentId: AGENT_A, skillId: SKILL_A })
+        expect(refused.ok).toBe(false)
+        expect(mocks.markLibrarySkillUnlinked).not.toHaveBeenCalled()
+
+        expect(await unlinkLibrarySkillAction({ agentId: AGENT_A, skillId: SKILL_A })).toEqual({ ok: true })
+        expect(mocks.assertAgentAccess).toHaveBeenLastCalledWith(AGENT_A, 'manage')
+        expect(mocks.markLibrarySkillUnlinked).toHaveBeenCalledWith({}, AGENT_A, SKILL_A)
+    })
+})
+
+describe('a skill of another workspace', () => {
+    it('cannot be deleted or synced', async () => {
+        mocks.getLibrarySkill.mockResolvedValue(null)
+        expect(await deleteLibrarySkillAction({ skillId: SKILL_A })).toEqual({ ok: false, error: 'That skill is gone.' })
+        expect(await syncLibrarySkillNowAction({ skillId: SKILL_A })).toEqual({ ok: false, error: 'That skill is gone.' })
+        expect(mocks.markLibrarySkillDeleting).not.toHaveBeenCalled()
+        expect(mocks.syncLibrarySkill).not.toHaveBeenCalled()
+        mocks.getLibrarySkill.mockResolvedValue({ id: SKILL_A })
+    })
+})
+
+describe('openLibrarySkillForEditAction', () => {
+    it('is refused to a member who is not an admin', async () => {
+        mocks.requireAdminContext.mockRejectedValueOnce(new mocks.AuthorizationError('Only workspace admins can publish, edit or delete company skills.'))
+        const result = await openLibrarySkillForEditAction({ skillId: SKILL_A })
+        expect(result.ok).toBe(false)
+        expect(mocks.openLibrarySkillFiles).not.toHaveBeenCalled()
     })
 })

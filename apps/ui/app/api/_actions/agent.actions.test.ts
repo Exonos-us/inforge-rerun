@@ -42,6 +42,7 @@ vi.mock('@/lib/chat/engine-history', () => ({ transformEngineMessages: (messages
 vi.mock('@/lib/engine/client', () => ({
     createSkill: vi.fn(async () => ({ slug: 'skill' })),
     deleteSchedule: vi.fn(),
+    deleteSkill: vi.fn(),
     listSkills: vi.fn(async () => []),
     runScheduleNow: vi.fn(async () => ({ runId: 'run-1', sessionId: 'es-1' })),
     patchAgent: vi.fn(),
@@ -126,6 +127,14 @@ describe('the level each action asks of the Box', () => {
 
         expect(mocks.moveAgentToBox).toHaveBeenCalledWith(agentId, spaceId, MEMBER)
         expect(mocks.duplicateAgent).toHaveBeenCalledWith(expect.objectContaining({ actor: MEMBER, agentRowId: agentId, workspaceId: 7, spaceId }))
+    })
+})
+
+describe('deleteSkillAction', () => {
+    it('refuses a company skill folder before reaching the engine', async () => {
+        const result = await actions.deleteSkillAction(AGENT, 'lib-0b9c3c4e-7f2a-4e51-9a57-6c1d2f0e8a11')
+        expect(result.success).toBe(false)
+        expect(engine.deleteSkill).not.toHaveBeenCalled()
     })
 })
 

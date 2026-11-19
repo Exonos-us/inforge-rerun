@@ -85,7 +85,7 @@ import type { StatsQuery, UsageTimeRange } from '@rerun/contracts'
 import { FOREMAN_AGENT_ID, statsQuerySchema } from '@rerun/contracts'
 import { LOCKED_DOWNLOAD_ERROR, LOCKED_WRITE_ERROR, sealAgentDetail, sealSchedule, sealSkill, sealSkillFile, sealTrigger } from '@/app/api/_services/agent-content.service'
 import { connectorMcpServerNames, connectorSkillOwners, connectorSkillSlugs, readRegistry } from '@/lib/services/registry'
-import { TEXT_FILE_PAGE_CHARS, connectorSkillReadOnlyError, isLibrarySkillSlug } from '@rerun/contracts'
+import { TEXT_FILE_PAGE_CHARS, connectorSkillReadOnlyError, isLibrarySkillSlug, librarySkillReadOnlyError } from '@rerun/contracts'
 import { nextRunAt } from '@/lib/schedules/cron'
 import { latestOutcomes, type TaskOutcome } from '@/lib/schedules/outcomes'
 import { selectMany } from '@/supabase/supabase-helpers'
@@ -407,8 +407,9 @@ async function libraryFoldersOf(agentId: string, libraryIds: string[]): Promise<
     if (libraryIds.length === 0) return { linked: new Set(), names: new Map() }
     const supabase = createServiceRoleClient()
     const workspaceId = await requireWorkspaceId()
-    const [links, names] = await Promise.all([libraryLinksOfAgent(supabase, agentId), libraryNamesOf(supabase, workspaceId, libraryIds)])
-    return { linked: new Set(links.map(link => link.skillId)), names }
+    const [links, names] = await Promise.all([libraryLinksOfAgent(supabase, agentId).catch(() => null), libraryNamesOf(supabase, workspaceId, libraryIds)])
+    // An unreadable link table must not turn linked folders into removable orphans.
+    return { linked: new Set(links ? links.map(link => link.skillId) : libraryIds), names }
 }
 
 export async function listSkillsAction(agentId: string): Promise<EngineSkillWithSource[]> {
@@ -534,6 +535,7 @@ export async function updateSkillAction(agentId: string, slug: string, patch: { 
 
 export async function deleteSkillAction(agentId: string, slug: string): Promise<{ success: boolean; error?: string }> {
     try {
+        if (isLibrarySkillSlug(slug)) return { success: false, error: librarySkillReadOnlyError(slug) }
         const { conn, engineAgentId } = await getAgentChatTarget(agentId, 'manage')
         const readOnly = await connectorSkillError(conn, engineAgentId, slug)
         if (readOnly) return { success: false, error: readOnly }

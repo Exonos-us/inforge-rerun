@@ -255,7 +255,8 @@ export async function liveLibrarySkillIds(supabase: SupabaseClient<Database>, wo
 }
 
 export async function libraryLinksOfAgent(supabase: SupabaseClient<Database>, agentId: string): Promise<{ skillId: string; slug: string }[]> {
-    const { data } = await selectMany(supabase, 'agent_library_skills', ['skill_id'] as const, { agent_id: agentId, removing: false })
+    const { data, error } = await selectMany(supabase, 'agent_library_skills', ['skill_id'] as const, { agent_id: agentId, removing: false })
+    if (error) throw new Error(error.message)
     return (data ?? []).map(row => ({ skillId: row.skill_id, slug: librarySkillSlug(row.skill_id) }))
 }
 

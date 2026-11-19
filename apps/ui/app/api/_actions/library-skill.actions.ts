@@ -41,7 +41,9 @@ function message(err: unknown, fallback: string): string {
 const id = z.string().uuid()
 const slug = z.string().min(1).max(200)
 const skillIdParams = z.object({ skillId: id })
+const coworkerSkillSlug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,99}$/)
 const agentSlugParams = z.object({ agentId: id, slug })
+const coworkerSkillParams = z.object({ agentId: id, slug: coworkerSkillSlug })
 
 export type LibrarySkillListEntry = LibrarySkillView & { usedBy: number; pending: number }
 
@@ -157,7 +159,7 @@ export async function readZipSkillAction(form: FormData): Promise<ActionResult<{
 export async function readCoworkerSkillAction(params: { agentId: string; slug: string }): Promise<ActionResult<{ files: EditableSkillFile[] }>> {
     try {
         await requireAdminContext(ADMINS_ONLY)
-        const parsed = agentSlugParams.safeParse(params)
+        const parsed = coworkerSkillParams.safeParse(params)
         if (!parsed.success) return { ok: false, error: BAD_INPUT }
         const { agentId, slug: skillSlug } = parsed.data
         if (isLibrarySkillSlug(skillSlug)) return { ok: false, error: 'This is already a company skill.' }
@@ -220,8 +222,7 @@ export async function addLibrarySkillToCoworkersAction(params: { skillId: string
         const agentIds = [...new Set(parsed.data.agentIds)]
         for (const agentId of agentIds) await assertAgentAccess(agentId, 'manage')
         await linkLibrarySkills(ctx.supabase, ctx.workspace.id, agentIds.map(agentId => ({ agentId, skillId })))
-        const warnings: string[] = []
-        for (const agentId of agentIds) warnings.push(...(await syncAgentLibrarySkills(agentId)).warnings)
+        const { warnings } = await syncLibrarySkill(skillId)
         return { ok: true, warnings }
     } catch (err) {
         return { ok: false, error: message(err, 'Could not add the skill') }
