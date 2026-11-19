@@ -212,7 +212,7 @@ export async function deleteLibrarySkillAction(params: { skillId: string }): Pro
 
 const addToCoworkersParams = z.object({ skillId: id, agentIds: z.array(id).min(1).max(200) })
 
-export async function addLibrarySkillToCoworkersAction(params: { skillId: string; agentIds: string[] }): Promise<ActionResult<{ warnings: string[] }>> {
+export async function addLibrarySkillToCoworkersAction(params: { skillId: string; agentIds: string[] }): Promise<ActionResult<{ warnings: string[]; pending: number }>> {
     try {
         const parsed = addToCoworkersParams.safeParse(params)
         if (!parsed.success) return { ok: false, error: BAD_INPUT }
@@ -222,8 +222,8 @@ export async function addLibrarySkillToCoworkersAction(params: { skillId: string
         const agentIds = [...new Set(parsed.data.agentIds)]
         for (const agentId of agentIds) await assertAgentAccess(agentId, 'manage')
         await linkLibrarySkills(ctx.supabase, ctx.workspace.id, agentIds.map(agentId => ({ agentId, skillId })))
-        const { warnings } = await syncLibrarySkill(skillId)
-        return { ok: true, warnings }
+        const { warnings, pending } = await syncLibrarySkill(skillId)
+        return { ok: true, warnings, pending }
     } catch (err) {
         return { ok: false, error: message(err, 'Could not add the skill') }
     }

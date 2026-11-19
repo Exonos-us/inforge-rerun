@@ -74,7 +74,8 @@ export function AddLibrarySkillDialog({ open, onOpenChange, skill, links, onAdde
             return
         }
         for (const warning of result.warnings) toast.warning(warning)
-        if (result.warnings.length === 0) toast.success(`Added to ${plural(pickedIds.length, 'coworker')}`)
+        if (result.warnings.length === 0 && result.pending > 0) toast.info(`Added to ${plural(pickedIds.length, 'coworker')}. ${plural(result.pending, 'coworker')} using it could not be reached: they get the skill as soon as their machine answers.`)
+        else if (result.warnings.length === 0) toast.success(`Added to ${plural(pickedIds.length, 'coworker')}`)
         changeOpen(false)
         await onAdded()
     }

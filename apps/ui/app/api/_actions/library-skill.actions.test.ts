@@ -196,12 +196,18 @@ describe('readCoworkerSkillAction', () => {
 describe('addLibrarySkillToCoworkersAction', () => {
     it('checks manage on every coworker before linking them in the workspace', async () => {
         const result = await addLibrarySkillToCoworkersAction({ skillId: SKILL_A, agentIds: [AGENT_A, AGENT_B] })
-        expect(result).toEqual({ ok: true, warnings: [] })
+        expect(result).toEqual({ ok: true, warnings: [], pending: 0 })
         expect(mocks.assertAgentAccess).toHaveBeenCalledWith(AGENT_A, 'manage')
         expect(mocks.assertAgentAccess).toHaveBeenCalledWith(AGENT_B, 'manage')
         expect(mocks.linkLibrarySkills).toHaveBeenCalledWith({}, 7, [{ agentId: AGENT_A, skillId: SKILL_A }, { agentId: AGENT_B, skillId: SKILL_A }])
         expect(mocks.syncLibrarySkill).toHaveBeenCalledOnce()
         expect(mocks.syncLibrarySkill).toHaveBeenCalledWith(SKILL_A)
+    })
+
+    it('reports the coworkers whose machine did not answer', async () => {
+        mocks.syncLibrarySkill.mockResolvedValueOnce({ synced: 1, removed: 0, pending: 1, warnings: [] })
+        const result = await addLibrarySkillToCoworkersAction({ skillId: SKILL_A, agentIds: [AGENT_A, AGENT_B] })
+        expect(result).toEqual({ ok: true, warnings: [], pending: 1 })
     })
 
     it('links nothing when one coworker is out of reach', async () => {
