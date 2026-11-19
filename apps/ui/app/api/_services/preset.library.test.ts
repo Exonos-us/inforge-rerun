@@ -35,6 +35,7 @@ beforeEach(() => {
         if (table === 'coworker_presets') return { data: [presetRow] }
         if (table === 'library_skills') return { data: [{ id: SKILL_A }] }
         if (table === 'spaces') return { data: null }
+        if (table === 'agents') return { data: [{ id: 'agent-PM' }, { id: 'agent-PM2' }] }
         return { data: [] }
     })
     mocks.createServiceRoleClient.mockReturnValue(db.client)
@@ -45,7 +46,7 @@ describe('library skills on a preset', () => {
         await hireFromPreset({ workspaceId: 7, actor, spaceId: 's1', roster: { presetId: 'p1', name: 'PM', icon: null }, answers: [] })
 
         const [upsert] = db.writes('agent_library_skills')
-        expect(upsert.payload).toEqual([{ agent_id: 'agent-PM', skill_id: SKILL_A, removing: false }])
+        expect(upsert.payload).toEqual([{ agent_id: 'agent-PM', skill_id: SKILL_A, synced_revision: 0, last_error: null, removing: false }])
         expect(mocks.syncAgentLibrarySkills).toHaveBeenCalledWith('agent-PM')
     })
 

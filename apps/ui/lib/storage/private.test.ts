@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Database } from '@/app/api/database.types'
-import { downloadPrivateFile, STORAGE_BUSY_ERROR } from './private'
+import { downloadPrivateFile, listPrivateFilesDeep, STORAGE_BUSY_ERROR } from './private'
 
 // What Supabase Storage sends back while its own Postgres connection is refused, as seen in
 // production on 2026-11-02 at 22:30 UTC.
@@ -83,5 +83,24 @@ describe('downloadPrivateFile', () => {
         await expect(download()).rejects.toThrow('Object not found')
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(warn).not.toHaveBeenCalled()
+    })
+})
+
+describe('listPrivateFilesDeep', () => {
+    it('keeps listing pages until a short one, and walks into sub-folders', async () => {
+        const firstPage = Array.from({ length: 1000 }, (_, index) => ({ name: `r${index}.tar.gz`, id: `object-${index}` }))
+        const pages: Record<string, { name: string; id: string | null }[][]> = {
+            '7/skill': [firstPage, [{ name: 'last.tar.gz', id: 'object-last' }, { name: 'nested', id: null }]],
+            '7/skill/nested': [[{ name: 'inner.tar.gz', id: 'object-inner' }]],
+        }
+        const list = vi.fn(async (prefix: string, options: { limit: number; offset: number }) => ({ data: pages[prefix][options.offset / options.limit] ?? [], error: null }))
+        const storageClient = { storage: { from: () => ({ list }) } } as unknown as typeof supabase
+
+        const paths = await listPrivateFilesDeep(storageClient, 'skill-archives', '7/skill')
+
+        expect(paths).toHaveLength(1002)
+        expect(paths).toContain('7/skill/last.tar.gz')
+        expect(paths).toContain('7/skill/nested/inner.tar.gz')
+        expect(list).toHaveBeenCalledWith('7/skill', { limit: 1000, offset: 1000 })
     })
 })

@@ -91,10 +91,18 @@ export async function listLibrarySkillLinks(memberClient: SupabaseClient<Databas
 export type PublishResult = { ok: true; skillId: string; revision: number } | { ok: false; error: string }
 
 const STALE_REVISION = 'Someone saved this skill meanwhile. Reload to see their version.'
+const SKILL_DELETING = 'This skill is being deleted.'
 const NAME_TAKEN = 'A skill with this name already exists.'
+const UNIQUE_VIOLATION = '23505'
 
-function nameTaken(message: string | undefined): boolean {
-    return Boolean(message?.includes('library_skills_workspace_name_idx'))
+function nameTaken(error: { code?: string; message?: string; details?: string } | null): boolean {
+    if (error?.code !== UNIQUE_VIOLATION) return false
+    return `${error.message ?? ''} ${error.details ?? ''}`.includes('library_skills_workspace_name_idx')
+}
+
+async function staleSaveError(supabase: SupabaseClient<Database>, workspaceId: number, skillId: string): Promise<string> {
+    const { data } = await selectMaybeSingle(supabase, 'library_skills', ['deleting_at'] as const, { id: skillId, workspace_id: workspaceId })
+    return !data || data.deleting_at ? SKILL_DELETING : STALE_REVISION
 }
 
 // `currentRevision` is the revision the editor opened, sent by the browser: re-reading it here
@@ -139,7 +147,7 @@ export async function publishLibrarySkillRevision(
             .single<{ id: string }>()
         if (error || !data) {
             await discardUpload()
-            return { ok: false, error: nameTaken(error?.message) ? NAME_TAKEN : (error?.message ?? 'Could not publish the skill') }
+            return { ok: false, error: nameTaken(error) ? NAME_TAKEN : (error?.message ?? 'Could not publish the skill') }
         }
         return { ok: true, skillId: data.id, revision }
     }
@@ -154,11 +162,11 @@ export async function publishLibrarySkillRevision(
         .select('id')
     if (error) {
         await discardUpload()
-        return { ok: false, error: nameTaken(error.message) ? NAME_TAKEN : error.message }
+        return { ok: false, error: nameTaken(error) ? NAME_TAKEN : error.message }
     }
     if (!data?.length) {
         await discardUpload()
-        return { ok: false, error: STALE_REVISION }
+        return { ok: false, error: await staleSaveError(supabase, params.workspaceId, params.skillId) }
     }
     return { ok: true, skillId: params.skillId, revision }
 }
@@ -176,26 +184,42 @@ export async function downloadLibrarySkillArchive(supabase: SupabaseClient<Datab
     return new Uint8Array(await (await downloadPrivateFile(supabase, LIBRARY_SKILL_BUCKET, archivePath)).arrayBuffer())
 }
 
+async function agentIdsInWorkspace(supabase: SupabaseClient<Database>, workspaceId: number, agentIds: string[]): Promise<Set<string>> {
+    if (agentIds.length === 0) return new Set()
+    const { data } = await selectMany(supabase, 'agents', ['id'] as const, { id: [...new Set(agentIds)], workspace_id: workspaceId })
+    return new Set((data ?? []).map(row => row.id))
+}
+
 // Linking never pushes by itself: the caller runs the sync, so the same code path lands every skill.
-// A link being removed is revived instead of duplicated.
-export async function linkLibrarySkills(supabase: SupabaseClient<Database>, links: { agentId: string; skillId: string }[]): Promise<void> {
+// A link being removed is revived at revision 0, so the sync pushes it again rather than trusting a
+// folder that may already have left the engine. Pairs reaching outside the workspace, or a skill
+// being deleted, are dropped: the callers use the service-role client.
+export async function linkLibrarySkills(supabase: SupabaseClient<Database>, workspaceId: number, links: { agentId: string; skillId: string }[]): Promise<void> {
     if (links.length === 0) return
+    const [liveSkills, agents] = await Promise.all([
+        liveLibrarySkillIds(supabase, workspaceId, [...new Set(links.map(link => link.skillId))]).then(ids => new Set(ids)),
+        agentIdsInWorkspace(supabase, workspaceId, links.map(link => link.agentId)),
+    ])
+    const allowed = links.filter(link => liveSkills.has(link.skillId) && agents.has(link.agentId))
+    if (allowed.length === 0) return
     const { error } = await supabase
         .from('agent_library_skills')
-        .upsert<AgentLibrarySkillInsert>(links.map(link => ({ agent_id: link.agentId, skill_id: link.skillId, removing: false })), { onConflict: 'agent_id,skill_id' })
+        .upsert<AgentLibrarySkillInsert>(
+            allowed.map(link => ({ agent_id: link.agentId, skill_id: link.skillId, synced_revision: 0, last_error: null, removing: false })),
+            { onConflict: 'agent_id,skill_id' }
+        )
     if (error) throw new Error(error.message)
 }
 
 // The engine copies the agent folder, library folders included, without going through an archive.
 // The copy gets the source's links at revision 0, so the next sync re-pushes the current revision
 // over the folders that came across.
-export async function copyLibraryLinks(supabase: SupabaseClient<Database>, fromAgentId: string, toAgentId: string): Promise<void> {
+export async function copyLibraryLinks(supabase: SupabaseClient<Database>, workspaceId: number, fromAgentId: string, toAgentId: string): Promise<void> {
+    const agents = await agentIdsInWorkspace(supabase, workspaceId, [fromAgentId, toAgentId])
+    if (!agents.has(fromAgentId) || !agents.has(toAgentId)) return
     const { data } = await selectMany(supabase, 'agent_library_skills', ['skill_id'] as const, { agent_id: fromAgentId, removing: false })
     if (!data?.length) return
-    const { error } = await supabase
-        .from('agent_library_skills')
-        .upsert<AgentLibrarySkillInsert>(data.map(row => ({ agent_id: toAgentId, skill_id: row.skill_id, synced_revision: 0, removing: false })), { onConflict: 'agent_id,skill_id' })
-    if (error) throw new Error(error.message)
+    await linkLibrarySkills(supabase, workspaceId, data.map(row => ({ agentId: toAgentId, skillId: row.skill_id })))
 }
 
 // Marked, not deleted: the folder still has to leave the engine, which the sync does row by row.
@@ -204,11 +228,22 @@ export async function markLibrarySkillUnlinked(supabase: SupabaseClient<Database
     if (error) throw new Error(error.message)
 }
 
+// Links first, then the row: a failure in between leaves a skill still listed in the store, with
+// its links on their way out, so deleting it again finishes the job. The other order would hide the
+// skill while its links stay live, and nothing would ever finish the delete.
 export async function markLibrarySkillDeleting(supabase: SupabaseClient<Database>, workspaceId: number, skillId: string): Promise<void> {
-    const { error } = await supabase.from('library_skills').update<LibrarySkillUpdate>({ deleting_at: new Date().toISOString() }).eq('id', skillId).eq('workspace_id', workspaceId)
-    if (error) throw new Error(error.message)
-    const { error: linkError } = await supabase.from('agent_library_skills').update<AgentLibrarySkillUpdate>({ removing: true }).eq('skill_id', skillId)
+    const { data: skill } = await selectMaybeSingle(supabase, 'library_skills', ['id'] as const, { id: skillId, workspace_id: workspaceId })
+    if (!skill) throw new Error('Library skill not found')
+    const { error: linkError } = await supabase.from('agent_library_skills').update<AgentLibrarySkillUpdate>({ removing: true }).eq('skill_id', skill.id)
     if (linkError) throw new Error(linkError.message)
+    const { data: marked, error } = await supabase
+        .from('library_skills')
+        .update<LibrarySkillUpdate>({ deleting_at: new Date().toISOString() })
+        .eq('id', skill.id)
+        .eq('workspace_id', workspaceId)
+        .select('id')
+    if (error) throw new Error(error.message)
+    if (!marked?.length) throw new Error('Library skill not found')
 }
 
 // Only live skills of the caller's workspace: an id from a preset can point at a deleted skill or,

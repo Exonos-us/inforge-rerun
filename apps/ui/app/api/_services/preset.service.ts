@@ -10,7 +10,7 @@ import { resolveAgentTarget } from '@/app/api/_services/chat.service'
 import { applyClientExtras, getClient, type ClientView } from '@/app/api/_services/client.service'
 import { getSpaceConnection } from '@/app/api/_services/space.service'
 import { bindCoworker, connectionForWorkspace, invitePrivateChannelCreator, slackChannels } from '@/app/api/_services/slack.service'
-import { libraryLinksOfAgent, linkLibrarySkills, liveLibrarySkillIds } from '@/app/api/_services/library-skill.service'
+import { libraryLinksOfAgent, linkLibrarySkills } from '@/app/api/_services/library-skill.service'
 import { syncAgentLibrarySkills } from '@/app/api/_services/library-skill-sync.service'
 import { defaultExcludedPaths, isLibrarySkillSlug } from '@rerun/contracts'
 import { captureAgentArchive } from '@/lib/agents/capture-archive'
@@ -362,8 +362,7 @@ async function linkPresetLibrarySkills(supabase: SupabaseClient<Database>, works
     const wanted = librarySkillIdsFromRow.parse(source.library_skill_ids)
     if (wanted.length === 0) return
     try {
-        const live = await liveLibrarySkillIds(supabase, workspaceId, wanted)
-        await linkLibrarySkills(supabase, live.map(skillId => ({ agentId: agent.id, skillId })))
+        await linkLibrarySkills(supabase, workspaceId, wanted.map(skillId => ({ agentId: agent.id, skillId })))
         const result = await syncAgentLibrarySkills(agent.id)
         warnings.push(...result.warnings)
     } catch {

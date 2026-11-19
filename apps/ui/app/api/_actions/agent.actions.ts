@@ -112,7 +112,7 @@ export async function duplicateAgentAction(input: unknown): Promise<DuplicateAge
         const { agentId, spaceId, position } = duplicateInputSchema.parse(input)
         const actor = await requireLightSessionActor()
         const { agent, schedules, triggers } = await duplicateAgent({ actor, agentRowId: agentId, workspaceId: actor.workspaceId, spaceId, position })
-        await copyLibraryLinks(createServiceRoleClient(), agentId, agent.id).catch(() => {})
+        await copyLibraryLinks(createServiceRoleClient(), actor.workspaceId, agentId, agent.id).catch(() => {})
         after(() => syncAgentLibrarySkills(agent.id).then(() => undefined, () => undefined))
         return { ok: true, agentId: agent.id, agentName: agent.name, inactive: Boolean(agent.disabled_at), schedules, triggers }
     } catch (err) {
