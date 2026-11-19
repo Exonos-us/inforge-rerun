@@ -180,7 +180,7 @@ export async function openLibrarySkillForEditAction(params: { skillId: string })
         if (!parsed.success) return { ok: false, error: SKILL_GONE }
         const opened = await openLibrarySkillFiles(ctx.supabase, ctx.workspace.id, parsed.data.skillId)
         if (!opened) return { ok: false, error: SKILL_GONE }
-        const links = await listLibrarySkillLinks(ctx.supabase, [{ id: parsed.data.skillId, revision: opened.revision }])
+        const links = await listLibrarySkillLinks(await createClient(), [{ id: parsed.data.skillId, revision: opened.revision }])
         return { ok: true, ...opened, linkedCoworkers: links.filter(link => link.state !== 'removing').length }
     } catch (err) {
         return { ok: false, error: message(err, 'Could not open the skill') }

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
     class AuthorizationError extends Error {}
     return {
         AuthorizationError,
+        memberClient: { member: true },
         after: vi.fn(),
         requireWorkspaceContext: vi.fn(async () => ({ userId: 'u1', workspace: { id: 7 }, role: 'builder', supabase: {} })),
         requireAdminContext: vi.fn(async () => ({ userId: 'u1', workspace: { id: 7 }, role: 'admin', supabase: {} })),
@@ -24,6 +25,7 @@ const mocks = vi.hoisted(() => {
         markLibrarySkillUnlinked: vi.fn(async () => {}),
         markLibrarySkillDeleting: vi.fn(async () => {}),
         openLibrarySkillFiles: vi.fn(async () => ({ revision: 1, tags: [], files: [] })),
+        listLibrarySkillLinks: vi.fn(async (): Promise<{ state: string }[]> => []),
         publishLibrarySkillRevision: vi.fn(async () => ({ ok: true, skillId: SKILL_A, revision: 1 })),
         syncAgentLibrarySkills: vi.fn(async () => ({ synced: 1, removed: 0, pending: 0, warnings: [] })),
         syncLibrarySkill: vi.fn(async () => ({ synced: 0, removed: 0, pending: 0, warnings: [] })),
@@ -48,7 +50,7 @@ vi.mock('@/app/api/_services/library-skill.service', () => ({
     markLibrarySkillUnlinked: mocks.markLibrarySkillUnlinked,
     markLibrarySkillDeleting: mocks.markLibrarySkillDeleting,
     openLibrarySkillFiles: mocks.openLibrarySkillFiles,
-    listLibrarySkillLinks: vi.fn(async () => []),
+    listLibrarySkillLinks: mocks.listLibrarySkillLinks,
     publishLibrarySkillRevision: mocks.publishLibrarySkillRevision,
 }))
 vi.mock('@/app/api/_services/library-skill-sync.service', () => ({ syncAgentLibrarySkills: mocks.syncAgentLibrarySkills, syncLibrarySkill: mocks.syncLibrarySkill }))
@@ -56,7 +58,7 @@ vi.mock('@/app/api/_services/chat.service', () => ({ getAgentChatTarget: mocks.g
 vi.mock('@/lib/engine/client', () => ({ fetchSkillArchive: mocks.fetchSkillArchive, deleteSkill: mocks.deleteSkill }))
 vi.mock('@/lib/services/registry', () => ({ readRegistry: mocks.readRegistry, connectorSkillSlugs: mocks.connectorSkillSlugs }))
 vi.mock('@/lib/skills/archive', () => ({ readSkillArchive: mocks.readSkillArchive, zipToSkillFiles: mocks.zipToSkillFiles, toEditableFiles: (files: unknown) => files }))
-vi.mock('@/supabase/server', () => ({ createClient: vi.fn() }))
+vi.mock('@/supabase/server', () => ({ createClient: vi.fn(async () => mocks.memberClient) }))
 vi.mock('@/supabase/serviceRole', () => ({ createServiceRoleClient: vi.fn(() => ({})) }))
 
 const { addLibrarySkillToCoworkersAction, buildCoworkerAction, deleteLibrarySkillAction, openLibrarySkillForEditAction, readCoworkerSkillAction, readZipSkillAction, removeOrphanLibrarySkillAction, saveLibrarySkillAction, syncLibrarySkillNowAction, unlinkLibrarySkillAction } = await import('./library-skill.actions')
@@ -271,5 +273,13 @@ describe('openLibrarySkillForEditAction', () => {
         const result = await openLibrarySkillForEditAction({ skillId: SKILL_A })
         expect(result.ok).toBe(false)
         expect(mocks.openLibrarySkillFiles).not.toHaveBeenCalled()
+    })
+
+    it("counts the linked coworkers on the admin's own client, like the store does", async () => {
+        mocks.openLibrarySkillFiles.mockResolvedValueOnce({ revision: 3, tags: [], files: [] })
+        mocks.listLibrarySkillLinks.mockResolvedValueOnce([{ state: 'synced' }, { state: 'removing' }])
+        const result = await openLibrarySkillForEditAction({ skillId: SKILL_A })
+        expect(result).toMatchObject({ ok: true, linkedCoworkers: 1 })
+        expect(mocks.listLibrarySkillLinks).toHaveBeenCalledWith(mocks.memberClient, [{ id: SKILL_A, revision: 3 }])
     })
 })
