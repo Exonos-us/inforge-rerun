@@ -9,6 +9,10 @@ export const SKILL_ARCHIVE_ROOT_FILE = 'SKILL.md'
 // Folders are free in bytes, so the entry count is what stops millions of empty ones.
 export const MAX_SKILL_ARCHIVE_ENTRIES = 2 * MAX_SKILL_REFERENCE_FILES + 1
 
+// The .tar.gz of a folder at the limit is larger than the folder: a 512-byte header plus up to 511
+// bytes of padding per entry, the end blocks, and gzip's overhead on incompressible files.
+export const MAX_SKILL_ARCHIVE_BYTES = MAX_SKILL_FOLDER_BYTES + (MAX_SKILL_ARCHIVE_ENTRIES + 1) * 1024 + 1024 * 1024
+
 export function normalizeSkillArchivePath(path: string): string {
     return path.replace(/^\.\//, '').replace(/\/+$/, '')
 }

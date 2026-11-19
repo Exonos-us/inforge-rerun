@@ -9,11 +9,12 @@ const { afterEach, beforeAll, describe, expect, it } = await import('vitest')
 const { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, utimes, writeFile } = await import('node:fs/promises')
 const { create, extract } = await import('tar')
 const { gzipSync } = await import('node:zlib')
+const { randomBytes } = await import('node:crypto')
 const { createServer } = await import('../server.js')
 const { agentConfigSchema } = await import('../../agents/types.js')
 const { writeAgentConfig } = await import('../../agents/config-write.js')
 const { agentDir, skillDir, skillsDir } = await import('../../config/paths.js')
-const { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, librarySkillSlug } = await import('@rerun/contracts')
+const { MAX_SKILL_ARCHIVE_BYTES, MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, librarySkillSlug } = await import('@rerun/contracts')
 
 const id = 'archiveput'
 const app = createServer()
@@ -173,8 +174,24 @@ describe('PUT /agents/:id/skills/:slug/archive', () => {
         expect((await readdir(staging)).sort()).toEqual(['other-writer', 'put-new'])
     })
 
+    it('takes the archive of an incompressible folder right at the size limit', async () => {
+        const files: Record<string, string | Buffer> = { 'SKILL.md': SKILL_MD }
+        let left = MAX_SKILL_FOLDER_BYTES - Buffer.byteLength(SKILL_MD)
+        for (let index = 0; left > 0; index += 1) {
+            const size = Math.min(MAX_SKILL_FILE_BYTES, left)
+            files[`data/${index}.bin`] = randomBytes(size)
+            left -= size
+        }
+        const archive = await packRoot(await folder(files))
+        expect(archive.length).toBeGreaterThan(MAX_SKILL_FOLDER_BYTES)
+
+        const res = await put(SLUG, archive)
+        expect(res.status).toBe(201)
+        expect(await listedSlugs()).toEqual([SLUG])
+    }, 60_000)
+
     it('answers 413 to a body over the limit declared by content-length', async () => {
-        const res = await put(SLUG, Buffer.alloc(MAX_SKILL_FOLDER_BYTES + 1))
+        const res = await put(SLUG, Buffer.alloc(MAX_SKILL_ARCHIVE_BYTES + 1))
         expect(res.status).toBe(413)
         expect(await res.json()).toEqual({ error: 'Skill archive is too large (max 50 MB)' })
         expect(await listedSlugs()).toEqual([])
@@ -185,7 +202,7 @@ describe('PUT /agents/:id/skills/:slug/archive', () => {
         let sent = 0
         const body = new ReadableStream<Uint8Array>({
             pull(controller) {
-                if (sent > MAX_SKILL_FOLDER_BYTES / chunk.length + 1) return controller.close()
+                if (sent > MAX_SKILL_ARCHIVE_BYTES / chunk.length + 1) return controller.close()
                 sent += 1
                 controller.enqueue(chunk)
             },

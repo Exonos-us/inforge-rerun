@@ -4,7 +4,7 @@ import type { Context } from 'hono'
 import { Readable } from 'node:stream'
 import { z } from 'zod'
 import { create } from 'tar'
-import { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, isLibrarySkillSlug, librarySkillReadOnlyError, skillFilePayloadSchema } from '@rerun/contracts'
+import { MAX_SKILL_ARCHIVE_BYTES, MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, isLibrarySkillSlug, librarySkillReadOnlyError, skillFilePayloadSchema } from '@rerun/contracts'
 import { deleteSkill, listSkillSummaries, listSkills, parseSkillMarkdown, readSkill, skillExists, writeSkill, writeSkillFolder, LibrarySkillReadOnly } from '../../skills/loader.js'
 import { putSkillFolderFromArchive, SkillArchiveError } from '../../skills/archive-put.js'
 import { skillDir, skillsDir } from '../../config/paths.js'
@@ -132,7 +132,7 @@ skillRoutes.get('/:slug/archive', async c => {
 })
 
 const archiveBodyLimit = bodyLimit({
-    maxSize: MAX_SKILL_FOLDER_BYTES,
+    maxSize: MAX_SKILL_ARCHIVE_BYTES,
     onError: c => c.json({ error: 'Skill archive is too large (max 50 MB)' }, 413),
 })
 
