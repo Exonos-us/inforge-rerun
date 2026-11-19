@@ -111,3 +111,17 @@ export function zipToSkillFiles(zip: Uint8Array): SkillFile[] {
     const strip = single && entries.some(([path]) => path === `${single}/${SKILL_ARCHIVE_ROOT_FILE}`) ? `${single}/` : ''
     return entries.map(([path, bytes]) => ({ path: path.slice(strip.length), bytes: new Uint8Array(bytes), executable: looksExecutable(bytes) }))
 }
+
+export type EditableSkillFile = { path: string; executable: boolean; text: string | null; base64: string | null; bytes: number }
+
+const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true })
+
+export function toEditableFiles(files: SkillFile[]): EditableSkillFile[] {
+    return files.map(file => {
+        let text: string | null = null
+        try {
+            text = STRICT_UTF8.decode(file.bytes)
+        } catch {}
+        return { path: file.path, executable: file.executable, text, base64: text === null ? Buffer.from(file.bytes).toString('base64') : null, bytes: file.bytes.byteLength }
+    })
+}

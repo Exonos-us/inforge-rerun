@@ -47,3 +47,17 @@ export async function removePrivateFiles(supabase: SupabaseClient<Database>, buc
     const { error } = await supabase.storage.from(bucket).remove(paths)
     if (error) throw new Error(error.message)
 }
+
+// Storage lists one level at a time and shows a sub-folder as an entry with a null id: this walks
+// down so a prefix can be emptied for real.
+export async function listPrivateFilesDeep(supabase: SupabaseClient<Database>, bucket: string, prefix: string): Promise<string[]> {
+    const { data, error } = await supabase.storage.from(bucket).list(prefix, { limit: 1000 })
+    if (error) throw new Error(error.message)
+    const paths: string[] = []
+    for (const entry of data ?? []) {
+        const path = `${prefix}/${entry.name}`
+        if (entry.id === null) paths.push(...(await listPrivateFilesDeep(supabase, bucket, path)))
+        else paths.push(path)
+    }
+    return paths
+}

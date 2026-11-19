@@ -1,0 +1,231 @@
+import { z } from 'zod'
+import type { Database } from '@/app/api/database.types'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { librarySkillSlug } from '@rerun/contracts'
+import { randomUuid } from '@/lib/random-uuid'
+import { packSkill, readSkillArchive, toEditableFiles, type EditableSkillFile, type SkillFile, type SkillManifestEntry } from '@/lib/skills/archive'
+import { downloadPrivateFile, removePrivateFiles, uploadPrivateFile } from '@/lib/storage/private'
+import { selectMany, selectMaybeSingle } from '@/supabase/supabase-helpers'
+
+// The company skill library: folders admins publish once and every linked coworker receives. The
+// row is what the store shows; the folder is a .tar.gz per revision in a private bucket.
+
+export const LIBRARY_SKILL_BUCKET = 'skill-archives'
+
+type LibrarySkillInsert = Database['public']['Tables']['library_skills']['Insert']
+type LibrarySkillUpdate = Database['public']['Tables']['library_skills']['Update']
+type AgentLibrarySkillInsert = Database['public']['Tables']['agent_library_skills']['Insert']
+type AgentLibrarySkillUpdate = Database['public']['Tables']['agent_library_skills']['Update']
+
+const LIBRARY_SKILL_COLUMNS = ['id', 'name', 'description', 'body', 'tags', 'manifest', 'revision', 'archive_bytes', 'updated_at'] as const
+type LibrarySkillRow = Pick<Database['public']['Tables']['library_skills']['Row'], (typeof LIBRARY_SKILL_COLUMNS)[number]>
+
+const manifestFromRow = z.array(z.object({ path: z.string(), bytes: z.number(), executable: z.boolean() })).catch([])
+const tagsFromRow = z.array(z.string()).catch([])
+
+export type LibrarySkillView = {
+    id: string
+    name: string
+    description: string
+    body: string
+    tags: string[]
+    manifest: SkillManifestEntry[]
+    revision: number
+    archiveBytes: number
+    updatedAt: string
+}
+
+function librarySkillView(row: LibrarySkillRow): LibrarySkillView {
+    return {
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        body: row.body,
+        tags: tagsFromRow.parse(row.tags),
+        manifest: manifestFromRow.parse(row.manifest),
+        revision: row.revision,
+        archiveBytes: row.archive_bytes,
+        updatedAt: row.updated_at,
+    }
+}
+
+export async function listLibrarySkills(supabase: SupabaseClient<Database>, workspaceId: number): Promise<LibrarySkillView[]> {
+    const { data } = await selectMany(supabase, 'library_skills', LIBRARY_SKILL_COLUMNS, { workspace_id: workspaceId, deleting_at: { isNull: true } }, { column: 'name', ascending: true })
+    return (data ?? []).map(librarySkillView)
+}
+
+export async function getLibrarySkill(supabase: SupabaseClient<Database>, workspaceId: number, skillId: string): Promise<LibrarySkillView | null> {
+    const { data } = await selectMaybeSingle(supabase, 'library_skills', LIBRARY_SKILL_COLUMNS, { id: skillId, workspace_id: workspaceId, deleting_at: { isNull: true } })
+    return data ? librarySkillView(data) : null
+}
+
+export type LinkState = 'synced' | 'behind' | 'offline' | 'engine-too-old' | 'failed' | 'removing'
+
+export type LibrarySkillLinkView = { skillId: string; agentId: string; agentName: string; spaceId: string; syncedRevision: number; state: LinkState; error: string | null }
+
+export function linkState(link: { synced_revision: number; removing: boolean; last_error: string | null }, revision: number): LinkState {
+    if (link.removing) return 'removing'
+    if (link.last_error === 'offline') return 'offline'
+    if (link.last_error === 'engine-too-old') return 'engine-too-old'
+    if (link.last_error) return 'failed'
+    return link.synced_revision >= revision ? 'synced' : 'behind'
+}
+
+// Pass the member's own client (`createClient` from `@/supabase/server`), not the service role: RLS
+// (visible_agent_ids) keeps the links to the coworkers that member can see, and every count the
+// store shows is computed from these same rows, so "N to sync" never counts a coworker they can't see.
+export async function listLibrarySkillLinks(memberClient: SupabaseClient<Database>, skills: { id: string; revision: number }[]): Promise<LibrarySkillLinkView[]> {
+    if (skills.length === 0) return []
+    const revisionOf = new Map(skills.map(skill => [skill.id, skill.revision]))
+    const { data: links } = await selectMany(memberClient, 'agent_library_skills', ['skill_id', 'agent_id', 'synced_revision', 'removing', 'last_error'] as const, { skill_id: skills.map(skill => skill.id) })
+    if (!links?.length) return []
+    const { data: agents } = await selectMany(memberClient, 'agents', ['id', 'name', 'space_id'] as const, { id: [...new Set(links.map(link => link.agent_id))] })
+    const byId = new Map((agents ?? []).map(agent => [agent.id, agent]))
+    return links.flatMap(link => {
+        const agent = byId.get(link.agent_id)
+        if (!agent) return []
+        return [{ skillId: link.skill_id, agentId: agent.id, agentName: agent.name, spaceId: agent.space_id, syncedRevision: link.synced_revision, state: linkState(link, revisionOf.get(link.skill_id) ?? 0), error: link.last_error }]
+    })
+}
+
+export type PublishResult = { ok: true; skillId: string; revision: number } | { ok: false; error: string }
+
+const STALE_REVISION = 'Someone saved this skill meanwhile. Reload to see their version.'
+const NAME_TAKEN = 'A skill with this name already exists.'
+
+function nameTaken(message: string | undefined): boolean {
+    return Boolean(message?.includes('library_skills_workspace_name_idx'))
+}
+
+// `currentRevision` is the revision the editor opened, sent by the browser: re-reading it here
+// would let a second admin's save silently replace the first one's.
+export async function publishLibrarySkillRevision(
+    supabase: SupabaseClient<Database>,
+    params: { workspaceId: number; userId: string; skillId: string | null; currentRevision: number; files: SkillFile[]; tags: string[] }
+): Promise<PublishResult> {
+    let archive: Uint8Array<ArrayBuffer>
+    let read: Awaited<ReturnType<typeof readSkillArchive>>
+    try {
+        archive = await packSkill(params.files)
+        read = await readSkillArchive(archive)
+    } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'This skill folder is not valid' }
+    }
+
+    const skillId = params.skillId ?? randomUuid()
+    const revision = params.skillId ? params.currentRevision + 1 : 1
+    // Unique per attempt: two saves racing on one revision never write, or delete, each other's object.
+    const path = `${params.workspaceId}/${skillId}/r${revision}-${randomUuid()}.tar.gz`
+    await uploadPrivateFile(supabase, LIBRARY_SKILL_BUCKET, path, archive, 'application/gzip', { upsert: false })
+    const discardUpload = () => removePrivateFiles(supabase, LIBRARY_SKILL_BUCKET, [path]).catch(() => {})
+
+    const fields: LibrarySkillUpdate = {
+        name: read.name,
+        description: read.description,
+        body: read.body,
+        tags: params.tags,
+        manifest: read.manifest,
+        archive_path: path,
+        archive_bytes: archive.byteLength,
+        revision,
+        updated_at: new Date().toISOString(),
+    }
+
+    if (!params.skillId) {
+        const { data, error } = await supabase
+            .from('library_skills')
+            .insert<LibrarySkillInsert>({ id: skillId, workspace_id: params.workspaceId, created_by: params.userId, name: read.name, archive_path: path, ...fields })
+            .select('id')
+            .single<{ id: string }>()
+        if (error || !data) {
+            await discardUpload()
+            return { ok: false, error: nameTaken(error?.message) ? NAME_TAKEN : (error?.message ?? 'Could not publish the skill') }
+        }
+        return { ok: true, skillId: data.id, revision }
+    }
+
+    const { data, error } = await supabase
+        .from('library_skills')
+        .update<LibrarySkillUpdate>(fields)
+        .eq('id', params.skillId)
+        .eq('workspace_id', params.workspaceId)
+        .eq('revision', params.currentRevision)
+        .is('deleting_at', null)
+        .select('id')
+    if (error) {
+        await discardUpload()
+        return { ok: false, error: nameTaken(error.message) ? NAME_TAKEN : error.message }
+    }
+    if (!data?.length) {
+        await discardUpload()
+        return { ok: false, error: STALE_REVISION }
+    }
+    return { ok: true, skillId: params.skillId, revision }
+}
+
+// What the editor opens: the files of the current revision, read on the server from the private
+// bucket and handed over whole (binaries as base64), so a read never writes to storage.
+export async function openLibrarySkillFiles(supabase: SupabaseClient<Database>, workspaceId: number, skillId: string): Promise<{ revision: number; tags: string[]; files: EditableSkillFile[] } | null> {
+    const { data: row } = await selectMaybeSingle(supabase, 'library_skills', ['archive_path', 'revision', 'tags'] as const, { id: skillId, workspace_id: workspaceId, deleting_at: { isNull: true } })
+    if (!row) return null
+    const read = await readSkillArchive(await downloadLibrarySkillArchive(supabase, row.archive_path))
+    return { revision: row.revision, tags: tagsFromRow.parse(row.tags), files: toEditableFiles(read.files) }
+}
+
+export async function downloadLibrarySkillArchive(supabase: SupabaseClient<Database>, archivePath: string): Promise<Uint8Array<ArrayBuffer>> {
+    return new Uint8Array(await (await downloadPrivateFile(supabase, LIBRARY_SKILL_BUCKET, archivePath)).arrayBuffer())
+}
+
+// Linking never pushes by itself: the caller runs the sync, so the same code path lands every skill.
+// A link being removed is revived instead of duplicated.
+export async function linkLibrarySkills(supabase: SupabaseClient<Database>, links: { agentId: string; skillId: string }[]): Promise<void> {
+    if (links.length === 0) return
+    const { error } = await supabase
+        .from('agent_library_skills')
+        .upsert<AgentLibrarySkillInsert>(links.map(link => ({ agent_id: link.agentId, skill_id: link.skillId, removing: false })), { onConflict: 'agent_id,skill_id' })
+    if (error) throw new Error(error.message)
+}
+
+// The engine copies the agent folder, library folders included, without going through an archive.
+// The copy gets the source's links at revision 0, so the next sync re-pushes the current revision
+// over the folders that came across.
+export async function copyLibraryLinks(supabase: SupabaseClient<Database>, fromAgentId: string, toAgentId: string): Promise<void> {
+    const { data } = await selectMany(supabase, 'agent_library_skills', ['skill_id'] as const, { agent_id: fromAgentId, removing: false })
+    if (!data?.length) return
+    const { error } = await supabase
+        .from('agent_library_skills')
+        .upsert<AgentLibrarySkillInsert>(data.map(row => ({ agent_id: toAgentId, skill_id: row.skill_id, synced_revision: 0, removing: false })), { onConflict: 'agent_id,skill_id' })
+    if (error) throw new Error(error.message)
+}
+
+// Marked, not deleted: the folder still has to leave the engine, which the sync does row by row.
+export async function markLibrarySkillUnlinked(supabase: SupabaseClient<Database>, agentId: string, skillId: string): Promise<void> {
+    const { error } = await supabase.from('agent_library_skills').update<AgentLibrarySkillUpdate>({ removing: true }).eq('agent_id', agentId).eq('skill_id', skillId)
+    if (error) throw new Error(error.message)
+}
+
+export async function markLibrarySkillDeleting(supabase: SupabaseClient<Database>, workspaceId: number, skillId: string): Promise<void> {
+    const { error } = await supabase.from('library_skills').update<LibrarySkillUpdate>({ deleting_at: new Date().toISOString() }).eq('id', skillId).eq('workspace_id', workspaceId)
+    if (error) throw new Error(error.message)
+    const { error: linkError } = await supabase.from('agent_library_skills').update<AgentLibrarySkillUpdate>({ removing: true }).eq('skill_id', skillId)
+    if (linkError) throw new Error(linkError.message)
+}
+
+// Only live skills of the caller's workspace: an id from a preset can point at a deleted skill or,
+// through a hand-edited row, at another workspace's.
+export async function liveLibrarySkillIds(supabase: SupabaseClient<Database>, workspaceId: number, ids: string[]): Promise<string[]> {
+    if (ids.length === 0) return []
+    const { data } = await selectMany(supabase, 'library_skills', ['id'] as const, { id: ids, workspace_id: workspaceId, deleting_at: { isNull: true } })
+    return (data ?? []).map(row => row.id)
+}
+
+export async function libraryLinksOfAgent(supabase: SupabaseClient<Database>, agentId: string): Promise<{ skillId: string; slug: string }[]> {
+    const { data } = await selectMany(supabase, 'agent_library_skills', ['skill_id'] as const, { agent_id: agentId, removing: false })
+    return (data ?? []).map(row => ({ skillId: row.skill_id, slug: librarySkillSlug(row.skill_id) }))
+}
+
+export async function libraryNamesOf(supabase: SupabaseClient<Database>, workspaceId: number, skillIds: string[]): Promise<Map<string, string>> {
+    if (skillIds.length === 0) return new Map()
+    const { data } = await selectMany(supabase, 'library_skills', ['id', 'name'] as const, { id: skillIds, workspace_id: workspaceId })
+    return new Map((data ?? []).map(row => [row.id, row.name]))
+}

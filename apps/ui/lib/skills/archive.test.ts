@@ -5,7 +5,7 @@ import { create } from 'tar'
 import { describe, expect, it } from 'vitest'
 import { zipSync, strToU8 } from 'fflate'
 
-import { packSkill, readSkillArchive, zipToSkillFiles, type SkillFile } from './archive'
+import { packSkill, readSkillArchive, toEditableFiles, zipToSkillFiles, type SkillFile } from './archive'
 
 const SKILL_MD = '---\nname: "Weekly status"\ndescription: "The house format"\n---\n\nRun scripts/pull.sh.\n'
 const text = (path: string, content: string, executable = false): SkillFile => ({ path, bytes: new TextEncoder().encode(content), executable })
@@ -79,5 +79,13 @@ describe('zipToSkillFiles', () => {
     it('reads a zip with SKILL.md at its root as it is', () => {
         const zip = zipSync({ 'SKILL.md': strToU8(SKILL_MD) })
         expect(zipToSkillFiles(zip).map(file => file.path)).toEqual(['SKILL.md'])
+    })
+})
+
+describe('toEditableFiles', () => {
+    it('keeps text as text and carries a binary as base64', () => {
+        const [md, png] = toEditableFiles([text('SKILL.md', SKILL_MD), { path: 'logo.png', bytes: new Uint8Array([0xff, 0xfe, 0x00]), executable: false }])
+        expect(md).toEqual({ path: 'SKILL.md', executable: false, text: SKILL_MD, base64: null, bytes: SKILL_MD.length })
+        expect(png).toEqual({ path: 'logo.png', executable: false, text: null, base64: '//4A', bytes: 3 })
     })
 })
