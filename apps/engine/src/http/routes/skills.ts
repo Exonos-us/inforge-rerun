@@ -3,8 +3,9 @@ import type { Context } from 'hono'
 import { Readable } from 'node:stream'
 import { z } from 'zod'
 import { create } from 'tar'
-import { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, skillFilePayloadSchema } from '@rerun/contracts'
+import { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, isLibrarySkillSlug, skillFilePayloadSchema } from '@rerun/contracts'
 import { deleteSkill, listSkillSummaries, listSkills, parseSkillMarkdown, readSkill, skillExists, writeSkill, writeSkillFolder } from '../../skills/loader.js'
+import { putSkillFolderFromArchive, SkillArchiveError } from '../../skills/archive-put.js'
 import { skillDir, skillsDir } from '../../config/paths.js'
 import { createFilesRouter } from './files.js'
 import { agentExists } from '../../agents/loader.js'
@@ -123,6 +124,26 @@ skillRoutes.get('/:slug/archive', async c => {
             'Content-Disposition': `attachment; filename="${slug}.tar.gz"`,
         },
     })
+})
+
+skillRoutes.put('/:slug/archive', async c => {
+    const agentId = requireAgent(c)
+    const slug = c.req.param('slug')
+    if (!isLibrarySkillSlug(slug)) return c.json({ error: 'Only a company library skill is written from an archive' }, 400)
+
+    const declared = Number(c.req.header('content-length') ?? 0)
+    if (declared > MAX_SKILL_FOLDER_BYTES) return c.json({ error: 'Skill archive is too large (max 50 MB)' }, 413)
+    const body = Buffer.from(await c.req.arrayBuffer())
+    if (body.byteLength > MAX_SKILL_FOLDER_BYTES) return c.json({ error: 'Skill archive is too large (max 50 MB)' }, 413)
+
+    const existed = skillExists(agentId, slug)
+    try {
+        const skill = await putSkillFolderFromArchive(agentId, slug, body)
+        return c.json(skill, existed ? 200 : 201)
+    } catch (err) {
+        if (err instanceof SkillArchiveError) return c.json({ error: err.message }, 400)
+        throw err
+    }
 })
 
 skillRoutes.patch('/:slug', async c => {
