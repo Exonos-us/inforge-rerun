@@ -6,6 +6,9 @@ export type SkillArchiveEntry = { path: string; type: string; size: number }
 
 export const SKILL_ARCHIVE_ROOT_FILE = 'SKILL.md'
 
+// Folders are free in bytes, so the entry count is what stops millions of empty ones.
+export const MAX_SKILL_ARCHIVE_ENTRIES = 2 * MAX_SKILL_REFERENCE_FILES + 1
+
 export function normalizeSkillArchivePath(path: string): string {
     return path.replace(/^\.\//, '').replace(/\/+$/, '')
 }
@@ -39,12 +42,15 @@ export type SkillArchiveTally = {
 
 export function createSkillArchiveTally(): SkillArchiveTally {
     const paths = new Set<string>()
+    let entries = 0
     let bytes = 0
     let error: string | null = null
 
     return {
         add(entry) {
             if (error) return error
+            entries += 1
+            if (entries > MAX_SKILL_ARCHIVE_ENTRIES) return (error = `The archive holds more than ${MAX_SKILL_ARCHIVE_ENTRIES} entries (files and folders)`)
             error = skillArchiveEntryError(entry)
             if (error || entry.type !== 'File') return error
             const path = normalizeSkillArchivePath(entry.path)

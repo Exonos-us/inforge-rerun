@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createSkillArchiveTally, isLibrarySkillSlug, librarySkillSlug, MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, skillArchiveEntryError } from '@rerun/contracts'
+import { createSkillArchiveTally, isLibrarySkillSlug, librarySkillSlug, MAX_SKILL_FILE_BYTES, MAX_SKILL_ARCHIVE_ENTRIES, MAX_SKILL_FOLDER_BYTES, MAX_SKILL_REFERENCE_FILES, skillArchiveEntryError } from '@rerun/contracts'
 
 const file = (path: string, size = 10) => ({ path, type: 'File', size })
 
@@ -48,6 +48,14 @@ describe('createSkillArchiveTally', () => {
         let error: string | null = null
         for (let index = 0; index <= MAX_SKILL_REFERENCE_FILES + 1 && !error; index += 1) error = tally.add(file(`f${index}.md`))
         expect(error).toMatch(/files/i)
+    })
+
+    it('counts folders too, so empty directories cannot pile up', () => {
+        const tally = createSkillArchiveTally()
+        let error: string | null = null
+        for (let index = 0; index <= MAX_SKILL_ARCHIVE_ENTRIES && !error; index += 1) error = tally.add({ path: `d${index}/`, type: 'Directory', size: 0 })
+        expect(error).toMatch(/entries/i)
+        expect(tally.finish()).toMatch(/entries/i)
     })
 
     it('refuses a folder over the total limit, counted as entries arrive', () => {

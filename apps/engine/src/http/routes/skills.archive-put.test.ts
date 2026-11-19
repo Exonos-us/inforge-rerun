@@ -6,13 +6,14 @@ process.env.RERUN_DATA_DIR = mkdtempSync(resolve(tmpdir(), 'rerun-skills-archive
 process.env.RERUN_API_KEY = ''
 
 const { afterEach, beforeAll, describe, expect, it } = await import('vitest')
-const { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, utimes, writeFile } = await import('node:fs/promises')
+const { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, utimes, writeFile } = await import('node:fs/promises')
 const { create, extract } = await import('tar')
+const { gzipSync } = await import('node:zlib')
 const { createServer } = await import('../server.js')
 const { agentConfigSchema } = await import('../../agents/types.js')
 const { writeAgentConfig } = await import('../../agents/config-write.js')
 const { agentDir, skillDir, skillsDir } = await import('../../config/paths.js')
-const { MAX_SKILL_FILE_BYTES, librarySkillSlug } = await import('@rerun/contracts')
+const { MAX_SKILL_FILE_BYTES, MAX_SKILL_FOLDER_BYTES, librarySkillSlug } = await import('@rerun/contracts')
 
 const id = 'archiveput'
 const app = createServer()
@@ -34,6 +35,30 @@ async function packRoot(dir: string): Promise<Buffer> {
     const chunks: Buffer[] = []
     for await (const chunk of create({ gzip: true, cwd: dir, portable: true }, entries) as unknown as AsyncIterable<Buffer>) chunks.push(chunk)
     return Buffer.concat(chunks)
+}
+
+function tarEntry(name: string, type: '0' | '1', content = '', linkname = ''): Buffer {
+    const header = Buffer.alloc(512)
+    header.write(name, 0)
+    header.write('0000644\0', 100)
+    header.write('0000000\0', 108)
+    header.write('0000000\0', 116)
+    header.write(`${Buffer.byteLength(content).toString(8).padStart(11, '0')}\0`, 124)
+    header.write('00000000000\0', 136)
+    header.write('        ', 148)
+    header.write(type, 156)
+    header.write(linkname, 157)
+    header.write('ustar\0', 257)
+    header.write('00', 263)
+    const checksum = header.reduce((sum, byte) => sum + byte, 0)
+    header.write(`${checksum.toString(8).padStart(6, '0')}\0 `, 148)
+    const padded = Buffer.alloc(Math.ceil(Buffer.byteLength(content) / 512) * 512)
+    padded.write(content)
+    return Buffer.concat([header, padded])
+}
+
+function handBuiltArchive(entries: Buffer[]): Buffer {
+    return gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]))
 }
 
 function put(slug: string, body: Buffer) {
@@ -146,5 +171,49 @@ describe('PUT /agents/:id/skills/:slug/archive', () => {
         await put(SLUG, await packRoot(await folder({ 'SKILL.md': SKILL_MD })))
 
         expect((await readdir(staging)).sort()).toEqual(['other-writer', 'put-new'])
+    })
+
+    it('answers 413 to a body over the limit declared by content-length', async () => {
+        const res = await put(SLUG, Buffer.alloc(MAX_SKILL_FOLDER_BYTES + 1))
+        expect(res.status).toBe(413)
+        expect(await res.json()).toEqual({ error: 'Skill archive is too large (max 50 MB)' })
+        expect(await listedSlugs()).toEqual([])
+    })
+
+    it('answers 413 to a streamed body that has no content-length', async () => {
+        const chunk = new Uint8Array(1024 * 1024)
+        let sent = 0
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (sent > MAX_SKILL_FOLDER_BYTES / chunk.length + 1) return controller.close()
+                sent += 1
+                controller.enqueue(chunk)
+            },
+        })
+        const res = await app.request(`/agents/${id}/skills/${SLUG}/archive`, { method: 'PUT', headers: { 'content-type': 'application/gzip' }, body, duplex: 'half' } as RequestInit)
+        expect(res.status).toBe(413)
+        expect(await listedSlugs()).toEqual([])
+    })
+
+    it('serializes concurrent uploads to the same slug: both succeed and one whole revision remains', async () => {
+        const first = await packRoot(await folder({ 'SKILL.md': SKILL_MD, 'a.md': 'a' }))
+        const second = await packRoot(await folder({ 'SKILL.md': SKILL_MD, 'b.md': 'b' }))
+        const responses = await Promise.all([put(SLUG, first), put(SLUG, second), put(SLUG, first), put(SLUG, second)])
+        expect(responses.map(res => res.status).sort()).toEqual([200, 200, 200, 201])
+        const files = (await readdir(skillDir(id, SLUG))).sort()
+        expect([['SKILL.md', 'a.md'], ['SKILL.md', 'b.md']]).toContainEqual(files)
+        expect(await readdir(resolve(agentDir(id), '.skill-staging'))).toEqual([])
+    })
+
+    it.each([
+        ['a path traversal entry', () => [tarEntry('SKILL.md', '0', SKILL_MD), tarEntry('../escape.txt', '0', 'pwned')]],
+        ['a hardlink entry', () => [tarEntry('SKILL.md', '0', SKILL_MD), tarEntry('link', '1', '', '/etc/passwd')]],
+    ])('refuses %s with 400 and writes nothing outside the skill folder', async (_label, entries) => {
+        const res = await put(SLUG, handBuiltArchive(entries()))
+        expect(res.status).toBe(400)
+        expect(await lstat(resolve(skillsDir(id), 'escape.txt')).catch(() => null)).toBeNull()
+        expect(await lstat(resolve(agentDir(id), '.skill-staging', 'escape.txt')).catch(() => null)).toBeNull()
+        expect(await lstat(resolve(agentDir(id), 'escape.txt')).catch(() => null)).toBeNull()
+        expect(await listedSlugs()).toEqual([])
     })
 })

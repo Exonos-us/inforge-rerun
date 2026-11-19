@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { Context } from 'hono'
 import { Readable } from 'node:stream'
 import { z } from 'zod'
@@ -129,20 +130,20 @@ skillRoutes.get('/:slug/archive', async c => {
     })
 })
 
-skillRoutes.put('/:slug/archive', async c => {
+const archiveBodyLimit = bodyLimit({
+    maxSize: MAX_SKILL_FOLDER_BYTES,
+    onError: c => c.json({ error: 'Skill archive is too large (max 50 MB)' }, 413),
+})
+
+skillRoutes.put('/:slug/archive', archiveBodyLimit, async c => {
     const agentId = requireAgent(c)
     const slug = c.req.param('slug')
     if (!isLibrarySkillSlug(slug)) return c.json({ error: 'Only a company library skill is written from an archive' }, 400)
 
-    const declared = Number(c.req.header('content-length') ?? 0)
-    if (declared > MAX_SKILL_FOLDER_BYTES) return c.json({ error: 'Skill archive is too large (max 50 MB)' }, 413)
     const body = Buffer.from(await c.req.arrayBuffer())
-    if (body.byteLength > MAX_SKILL_FOLDER_BYTES) return c.json({ error: 'Skill archive is too large (max 50 MB)' }, 413)
-
-    const existed = skillExists(agentId, slug)
     try {
-        const skill = await putSkillFolderFromArchive(agentId, slug, body)
-        return c.json(skill, existed ? 200 : 201)
+        const { skill, created } = await putSkillFolderFromArchive(agentId, slug, body)
+        return c.json(skill, created ? 201 : 200)
     } catch (err) {
         if (err instanceof SkillArchiveError) return c.json({ error: err.message }, 400)
         throw err

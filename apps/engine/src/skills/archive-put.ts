@@ -42,6 +42,13 @@ async function normalizeModes(dir: string): Promise<void> {
     }
 }
 
+// A body that is not a gzip tar is the caller's mistake; a full disk or a permission error is the engine's.
+function isArchiveParseError(err: unknown): boolean {
+    if (!(err instanceof Error)) return false
+    const code = (err as { code?: unknown }).code
+    return typeof code === 'string' && (code.startsWith('TAR_') || code.startsWith('Z_'))
+}
+
 async function extractValidated(tarball: string, target: string): Promise<void> {
     const tally = createSkillArchiveTally()
     let refusal: string | null = null
@@ -65,14 +72,30 @@ async function extractValidated(tarball: string, target: string): Promise<void> 
             },
         })
     } catch (err) {
-        // A body that is not a gzip tar at all: the caller's mistake, never the engine's.
+        if (!isArchiveParseError(err)) throw err
         throw new SkillArchiveError(`Not a readable skill archive: ${err instanceof Error ? err.message : String(err)}`)
     }
     const error = refusal ?? tally.finish()
     if (error) throw new SkillArchiveError(error)
 }
 
-export async function putSkillFolderFromArchive(agentId: string, slug: string, tarball: Buffer): Promise<Skill> {
+const queues = new Map<string, Promise<unknown>>()
+
+function serialized<T>(key: string, task: () => Promise<T>): Promise<T> {
+    const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(task)
+    const tail = run.catch(() => undefined)
+    queues.set(key, tail)
+    void tail.then(() => {
+        if (queues.get(key) === tail) queues.delete(key)
+    })
+    return run
+}
+
+export function putSkillFolderFromArchive(agentId: string, slug: string, tarball: Buffer): Promise<{ skill: Skill; created: boolean }> {
+    return serialized(`${agentDir(agentId)}/${slug}`, () => writeArchive(agentId, slug, tarball))
+}
+
+async function writeArchive(agentId: string, slug: string, tarball: Buffer): Promise<{ skill: Skill; created: boolean }> {
     await removeStaleUploads(agentId)
     const root = stagingRoot(agentId)
     const token = `put-${newId()}`
@@ -80,6 +103,7 @@ export async function putSkillFolderFromArchive(agentId: string, slug: string, t
     const unpacked = resolve(root, token)
     const previous = resolve(root, `${token}-old`)
     const target = skillDir(agentId, slug)
+    let keepPrevious = false
 
     try {
         await mkdir(unpacked, { recursive: true })
@@ -93,17 +117,22 @@ export async function putSkillFolderFromArchive(agentId: string, slug: string, t
         await normalizeModes(unpacked)
 
         await mkdir(resolve(target, '..'), { recursive: true })
-        if (existsSync(target)) await rename(target, previous)
+        const created = !existsSync(target)
+        if (!created) await rename(target, previous)
         try {
             await rename(unpacked, target)
         } catch (err) {
-            if (existsSync(previous)) await rename(previous, target)
+            if (!created) {
+                keepPrevious = true
+                await rename(previous, target)
+                keepPrevious = false
+            }
             throw err
         }
-        return await readSkill(agentId, slug)
+        return { skill: await readSkill(agentId, slug), created }
     } finally {
         await rm(tarFile, { force: true })
         await rm(unpacked, { recursive: true, force: true })
-        await rm(previous, { recursive: true, force: true })
+        if (!keepPrevious) await rm(previous, { recursive: true, force: true })
     }
 }
