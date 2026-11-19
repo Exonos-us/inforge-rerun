@@ -59,6 +59,11 @@ describe('packSkill and readSkillArchive', () => {
         await expect(readSkillArchive(archive)).rejects.toThrow(/SKILL\.md/)
     })
 
+    it('refuses a SKILL.md with no instructions, which the engine would never load', async () => {
+        const archive = await rawArchive({ 'SKILL.md': '---\nname: Hollow\ndescription: Empty\n---\n\n  \n' })
+        await expect(readSkillArchive(archive)).rejects.toThrow('SKILL.md needs instructions after its frontmatter')
+    })
+
     it('refuses a symlink and a hardlink entry', async () => {
         const symlinked = await rawArchive({ 'SKILL.md': SKILL_MD }, dir => symlink('SKILL.md', join(dir, 'alias.md')))
         await expect(readSkillArchive(symlinked)).rejects.toThrow(/only files and folders/)

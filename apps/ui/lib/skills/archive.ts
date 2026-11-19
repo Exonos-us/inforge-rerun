@@ -98,12 +98,15 @@ export async function readSkillArchive(archive: Uint8Array, options: { stripTopF
         const skillMd = new TextDecoder().decode(files.find(file => file.path === SKILL_ARCHIVE_ROOT_FILE)?.bytes)
         const meta = parseSkillMeta(skillMd, '')
         if (!meta.name.trim()) throw new Error('SKILL.md needs a name in its frontmatter')
+        const body = skillMarkdownBody(skillMd)
+        // The engine refuses a skill with no instructions, so it would never land on a coworker.
+        if (!body) throw new Error('SKILL.md needs instructions after its frontmatter')
         return {
             files,
             manifest: files.map(file => ({ path: file.path, bytes: file.bytes.byteLength, executable: file.executable })),
             name: meta.name.trim(),
             description: meta.description,
-            body: skillMarkdownBody(skillMd),
+            body,
         }
     })
 }

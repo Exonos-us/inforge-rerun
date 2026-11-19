@@ -6,6 +6,7 @@ import { guarded } from '@/components/presets/action-guard'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon, FileTextIcon, TriangleAlertIcon } from '@/lib/icons'
+import { skillMarkdownBody } from '@/lib/presets/skill-markdown'
 import { readLooseSkillFiles, readSkillFolderFiles } from '@/lib/skills/folder-import'
 import { EmptyState, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@rerun/ui/primitives'
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
@@ -91,7 +92,8 @@ export function LibrarySkillEditorPage({ skillId, seed, onBack, onSaved, onDirty
     const bytes = files.reduce((total, file) => total + editorFileBytes(file), 0)
     const scripts = files.filter(file => file.executable).length
     const current = files.find(file => file.path === selected) ?? files[0]
-    const saveBlockedReason = !meta.name.trim() ? 'Give the skill a name in Details.' : !meta.description.trim() ? 'Say when to use the skill in Details.' : bytes > MAX_SKILL_FOLDER_BYTES ? `The skill is larger than ${MAX_SKILL_FOLDER_BYTES / 1024 / 1024} MB.` : null
+    const instructions = skillMarkdownBody(files.find(file => file.path === SKILL_MD)?.text ?? '')
+    const saveBlockedReason = !meta.name.trim() ? 'Give the skill a name in Details.' : !meta.description.trim() ? 'Say when to use the skill in Details.' : !instructions ? 'Write the instructions in SKILL.md.' : bytes > MAX_SKILL_FOLDER_BYTES ? `The skill is larger than ${MAX_SKILL_FOLDER_BYTES / 1024 / 1024} MB.` : null
 
     const change = (next: Partial<Draft>) => {
         setDraft(previous => ({ ...previous, ...next }))
