@@ -29,7 +29,7 @@ export function planLibrarySync(input: { snapshot: RepoLibrarySnapshot; existing
     const present = new Set(input.snapshot.skills.map(folder => folder.path))
     const problemPaths = new Set(input.snapshot.problems.map(problem => problem.path))
     const leaving = input.existing.filter(skill => !present.has(skill.sourcePath) && !problemPaths.has(skill.sourcePath))
-    const leavingByName = new Map(leaving.map(skill => [skill.name.toLowerCase(), skill]))
+    const leavingByName = new Map(leaving.map(skill => [skill.name.trim().toLowerCase(), skill]))
     const moved = new Set<string>()
 
     const steps: LibrarySyncStep[] = []
@@ -37,7 +37,8 @@ export function planLibrarySync(input: { snapshot: RepoLibrarySnapshot; existing
     for (const folder of folders) {
         const hash = skillContentHash(folder.files)
         const existing = byPath.get(folder.path)
-        const renamedFrom = existing ? undefined : leavingByName.get(skillNameOf(folder.files))
+        const candidate = existing ? undefined : leavingByName.get(skillNameOf(folder.files))
+        const renamedFrom = candidate && !moved.has(candidate.id) ? candidate : undefined
         if (existing) {
             publishing.push(existing.sourceHash === hash ? { kind: 'touch', path: folder.path, skillId: existing.id, hash } : { kind: 'update', path: folder.path, skillId: existing.id, currentRevision: existing.revision, tags: existing.tags, files: folder.files, hash })
         } else if (renamedFrom) {

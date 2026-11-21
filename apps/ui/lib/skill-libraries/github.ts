@@ -1,5 +1,5 @@
 import { LibraryError } from './errors'
-import { MAX_LIBRARY_MANIFEST_BYTES } from './format'
+import { LIBRARY_MANIFEST_FILE, MAX_LIBRARY_MANIFEST_BYTES } from './format'
 
 export type GithubRepository = { owner: string; name: string; private: boolean; defaultBranch: string; pushedAt: string | null }
 export type GithubCommit = { sha: string; message: string }
@@ -20,9 +20,9 @@ export function githubErrorOf(response: Pick<Response, 'status' | 'headers'>): L
     return new LibraryError('unavailable', `GitHub answered ${status}.`)
 }
 
-async function readCapped(response: Response, max: number): Promise<Uint8Array> {
+async function readCapped(response: Response, max: number, tooLarge = 'The repository is too large to read as a library.'): Promise<Uint8Array> {
     const declared = Number(response.headers.get('content-length') ?? 0)
-    if (declared > max) throw new LibraryError('too_large', 'The repository is too large to read as a library.')
+    if (declared > max) throw new LibraryError('too_large', tooLarge)
     const reader = response.body?.getReader()
     if (!reader) return new Uint8Array()
     const chunks: Uint8Array[] = []
@@ -33,7 +33,7 @@ async function readCapped(response: Response, max: number): Promise<Uint8Array> 
         total += value.byteLength
         if (total > max) {
             await reader.cancel().catch(() => {})
-            throw new LibraryError('too_large', 'The repository is too large to read as a library.')
+            throw new LibraryError('too_large', tooLarge)
         }
         chunks.push(value)
     }
@@ -89,14 +89,19 @@ export function githubLibraryClient(token: string, fetchImpl: typeof fetch = fet
         },
 
         async listBranches(owner: string, repo: string): Promise<string[]> {
-            const rows = (await (await call(`/repos/${segment(owner)}/${segment(repo)}/branches?per_page=100`)).json()) as { name: string }[]
-            return rows.map(row => row.name)
+            const branches: string[] = []
+            for (let page = 1; page <= MAX_REPOSITORY_PAGES; page += 1) {
+                const rows = (await (await call(`/repos/${segment(owner)}/${segment(repo)}/branches?per_page=100&page=${page}`)).json()) as { name: string }[]
+                branches.push(...rows.map(row => row.name))
+                if (rows.length < 100) break
+            }
+            return branches
         },
 
         async readFile(owner: string, repo: string, path: string, ref: string): Promise<string | null> {
             try {
                 const response = await call(`/repos/${segment(owner)}/${segment(repo)}/contents/${refPath(path)}?ref=${encodeURIComponent(ref)}`, 'application/vnd.github.raw')
-                return new TextDecoder().decode(await readCapped(response, MAX_LIBRARY_MANIFEST_BYTES))
+                return new TextDecoder().decode(await readCapped(response, MAX_LIBRARY_MANIFEST_BYTES, `${LIBRARY_MANIFEST_FILE} is larger than ${MAX_LIBRARY_MANIFEST_BYTES / 1024} KB.`))
             } catch (err) {
                 if (err instanceof LibraryError && err.code === 'not_found') return null
                 throw err

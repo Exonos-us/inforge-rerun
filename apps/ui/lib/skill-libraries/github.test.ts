@@ -54,6 +54,29 @@ describe('githubLibraryClient', () => {
     it('refuses a tarball over the size cap', async () => {
         const big = new Uint8Array(10)
         const client = githubLibraryClient('tok', vi.fn(async () => new Response(big, { status: 200 })), { maxTarballBytes: 5 })
-        await expect(client.downloadTarball('acme', 'lib', 'abc')).rejects.toBeInstanceOf(LibraryError)
+        const failure = client.downloadTarball('acme', 'lib', 'abc')
+        await expect(failure).rejects.toBeInstanceOf(LibraryError)
+        await expect(failure).rejects.toMatchObject({ code: 'too_large' })
+    })
+
+    it('refuses a declared length over the cap before reading the body', async () => {
+        const body = new ReadableStream<Uint8Array>({
+            pull() {
+                throw new Error('body must not be read')
+            },
+        })
+        const client = githubLibraryClient('tok', vi.fn(async () => new Response(body, { status: 200, headers: { 'content-length': '10' } })), { maxTarballBytes: 5 })
+        await expect(client.downloadTarball('acme', 'lib', 'abc')).rejects.toMatchObject({ code: 'too_large' })
+    })
+
+    it('says the manifest is too large, not the repository', async () => {
+        const client = githubLibraryClient('tok', vi.fn(async () => new Response('x'.repeat(70 * 1024), { status: 200 })))
+        await expect(client.readFile('acme', 'lib', 'rerun-library.yaml', 'main')).rejects.toMatchObject({ code: 'too_large', message: 'rerun-library.yaml is larger than 64 KB.' })
+    })
+
+    it('lists branches across pages until a short page', async () => {
+        const page = (count: number, offset: number) => Array.from({ length: count }, (_, index) => ({ name: `b${offset + index}` }))
+        const fetchImpl = vi.fn().mockResolvedValueOnce(respond(200, page(100, 0))).mockResolvedValueOnce(respond(200, page(2, 100)))
+        await expect(githubLibraryClient('tok', fetchImpl).listBranches('acme', 'lib')).resolves.toHaveLength(102)
     })
 })

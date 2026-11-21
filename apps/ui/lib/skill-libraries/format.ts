@@ -26,7 +26,7 @@ function scalar(raw: string): string {
 export function parseLibraryManifest(text: string | null): LibraryManifestResult {
     if (text === null) return { ok: false, problem: 'missing', detail: `No ${LIBRARY_MANIFEST_FILE} at the root of the repository` }
     const fields = new Map<string, string>()
-    for (const line of text.split(/\r?\n/)) {
+    for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
         const match = /^([A-Za-z][\w-]*):(.*)$/.exec(line)
         if (match) fields.set(match[1], scalar(match[2]))
     }

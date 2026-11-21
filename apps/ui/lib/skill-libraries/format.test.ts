@@ -19,6 +19,10 @@ describe('parseLibraryManifest', () => {
         expect(result).toMatchObject({ ok: true, manifest: { description: '' } })
     })
 
+    it('ignores a byte order mark', () => {
+        expect(parseLibraryManifest('\uFEFFformat: 1\nname: Acme\n')).toMatchObject({ ok: true, manifest: { name: 'Acme' } })
+    })
+
     it('says the file is missing', () => {
         expect(parseLibraryManifest(null)).toMatchObject({ ok: false, problem: 'missing' })
     })

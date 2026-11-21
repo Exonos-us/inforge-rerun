@@ -43,11 +43,11 @@ export async function readLibraryTarball(tarball: Uint8Array): Promise<RepoLibra
             file,
             cwd: out,
             strip: 1,
-            // tar 7 hands the filter the original path; it strips only when writing.
             preserveOwner: false,
             // Never throw from here: node-tar calls the filter from its header parser.
             filter: (path, entry) => {
                 if (refusal) return false
+                // tar 7 hands the filter the original path; it strips only when writing.
                 const stripped = path.split('/').slice(1).join('/')
                 const type = 'type' in entry ? entry.type : 'File'
 

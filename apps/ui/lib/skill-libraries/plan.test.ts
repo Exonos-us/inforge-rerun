@@ -49,6 +49,13 @@ describe('planLibrarySync', () => {
         expect(plan).toEqual([{ kind: 'update', path: 'skills/new-name', skillId: 's-w', currentRevision: 4, tags: ['ops'], files: expect.any(Array), hash: expect.any(String) }])
     })
 
+    it('lets only one new folder claim a leaving skill with the same name', () => {
+        const md = '---\nname: "Weekly"\ndescription: "x"\n---\n\nbody\n'
+        const existing: ExistingLibrarySkill[] = [{ id: 's-w', name: ' Weekly ', sourcePath: 'skills/old-name', sourceHash: 'h', revision: 4, tags: [] }]
+        const plan = planLibrarySync({ snapshot: snapshot({ 'skills/copy-a': md, 'skills/copy-b': md }), existing, adoptions: {}, skippedPaths: [] })
+        expect(plan.map(step => step.kind).sort()).toEqual(['create', 'update'])
+    })
+
     it('puts detaches before creates', () => {
         const existing: ExistingLibrarySkill[] = [{ id: 's-x', name: 'X', sourcePath: 'skills/x', sourceHash: 'h', revision: 1, tags: [] }]
         const plan = planLibrarySync({ snapshot: snapshot({ 'skills/y': 'other' }), existing, adoptions: {}, skippedPaths: [] })
