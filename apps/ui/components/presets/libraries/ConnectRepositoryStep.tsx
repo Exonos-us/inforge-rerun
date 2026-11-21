@@ -36,6 +36,18 @@ export function ConnectRepositoryStep({ connectionId, repo, branch, check, onCha
     const [problem, setProblem] = useState<string | null>(null)
     const [branches, setBranches] = useState<string[]>(check?.branches ?? [])
     const latestInspect = useRef(0)
+    const onInspectingChangeRef = useRef(onInspectingChange)
+    useEffect(() => {
+        onInspectingChangeRef.current = onInspectingChange
+    })
+
+    useEffect(() => {
+        const inspections = latestInspect
+        return () => {
+            inspections.current += 1
+            onInspectingChangeRef.current(false)
+        }
+    }, [])
 
     useEffect(() => {
         let current = true
@@ -93,7 +105,7 @@ export function ConnectRepositoryStep({ connectionId, repo, branch, check, onCha
     }
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
             <p className="text-xs text-muted-foreground">
                 Signed in as <span className="font-medium text-foreground">@{listing.login}</span>
             </p>

@@ -22,7 +22,7 @@ export function RepositoryList({ repositories, selected, inspecting, check, prob
     if (repositories.length === 0) return <p className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">{emptyHint}</p>
 
     return (
-        <div role="radiogroup" aria-label="Repository" className="flex min-h-40 flex-1 flex-col divide-y overflow-y-auto rounded-lg border">
+        <div role="radiogroup" aria-label="Repository" className="flex min-h-32 flex-1 sm:min-h-40 flex-col divide-y overflow-y-auto rounded-lg border">
             {repositories.map(repository => {
                 const isSelected = selected?.owner === repository.owner && selected.name === repository.name
                 const RepoIcon = repository.private ? LockIcon : BookIcon
@@ -62,7 +62,7 @@ const NAME_WIDTHS = ['w-36', 'w-28', 'w-44', 'w-32']
 
 export function RepositoryListSkeleton() {
     return (
-        <div className="flex min-h-40 flex-1 flex-col divide-y overflow-hidden rounded-lg border">
+        <div className="flex min-h-32 flex-1 sm:min-h-40 flex-col divide-y overflow-hidden rounded-lg border">
             {NAME_WIDTHS.map(width => (
                 <div key={width} className="flex items-center gap-3 px-3 py-2.5">
                     <Skeleton className="size-4" />

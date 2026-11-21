@@ -346,9 +346,29 @@ describe('getLibraryDetail', () => {
 
         const detail = await getLibraryDetail(db.client, memberClient, WORKSPACE, 'lib-1')
 
-        expect(detail).toMatchObject({ id: 'lib-1', connection: { id: 'conn-1', label: 'Company GitHub' }, autoSync: true, skillCount: 1, skills: [{ id: 'skill-1', name: 'Weekly status', path: 'skills/weekly-status', usedBy: 1 }], history: [{ id: 'sync-1', outcome: 'unchanged' }] })
+        expect(detail).toMatchObject({ id: 'lib-1', connection: { id: 'conn-1', label: 'Company GitHub' }, autoSync: true, skillCount: 1, skills: [{ id: 'skill-1', name: 'Weekly status', path: 'skills/weekly-status', usedBy: 1, pending: 1 }], history: [{ id: 'sync-1', outcome: 'unchanged' }] })
         expect(listLibrarySkillLinks).toHaveBeenCalledWith(memberClient, [{ id: 'skill-1', revision: 3 }])
         expect(filterValue(db.chainsOn('global_app_connections')[0], 'eq', 'workspace_id')).toBe(WORKSPACE)
+    })
+
+    it('counts the links of each skill that are not synced yet', async () => {
+        storeSkills = [
+            { id: 'skill-1', name: 'Weekly status', source_path: 'skills/weekly-status', revision: 3 },
+            { id: 'skill-2', name: 'Release notes', source_path: 'skills/release-notes', revision: 1 },
+        ]
+        historyRows = []
+        vi.mocked(listLibrarySkillLinks).mockResolvedValue([
+            { skillId: 'skill-1', agentId: 'a1', agentName: 'A', spaceId: 's', syncedRevision: 2, state: 'behind', error: null },
+            { skillId: 'skill-1', agentId: 'a2', agentName: 'B', spaceId: 's', syncedRevision: 0, state: 'failed', error: null },
+            { skillId: 'skill-2', agentId: 'a1', agentName: 'A', spaceId: 's', syncedRevision: 1, state: 'synced', error: null },
+        ])
+
+        const detail = await getLibraryDetail(db.client, fakeSupabase().client, WORKSPACE, 'lib-1')
+
+        expect(detail.skills.map(skill => [skill.id, skill.usedBy, skill.pending])).toEqual([
+            ['skill-1', 2, 2],
+            ['skill-2', 1, 0],
+        ])
     })
 })
 

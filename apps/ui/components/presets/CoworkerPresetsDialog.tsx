@@ -29,7 +29,7 @@ import { TeamPresetFormPage } from './TeamPresetFormPage'
 
 // The Coworkers Store: saved coworker definitions as cards, the teams made of them, and the two
 // ways out — one hire from a coworker's page, or a whole project from the wizard.
-type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string } | { kind: 'skill-new' } | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null } | { kind: 'build' } | { kind: 'library'; libraryId: string }
+type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string; fromLibraryId?: string } | { kind: 'skill-new' } | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null } | { kind: 'build' } | { kind: 'library'; libraryId: string }
 
 const SYNCING_POLL_MS = 5000
 
@@ -51,7 +51,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
         const [result, libraries] = await Promise.all([listLibrarySkillsAction().catch(() => null), listSkillLibrariesAction().catch(() => null)])
         if (result?.ok) {
             libraryFailedRef.current = false
-            setLibrary({ skills: result.skills, isAdmin: result.isAdmin, libraries: libraries?.ok ? libraries.libraries : [] })
+            setLibrary({ skills: result.skills, isAdmin: result.isAdmin, libraries: libraries?.ok ? libraries.libraries : null })
             return
         }
         setLibrary(null)
@@ -80,12 +80,13 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
         // eslint-disable-next-line react-hooks/exhaustive-deps -- focus is read once at open, not re-acted on
     }, [open, load])
 
-    const anySyncing = library?.libraries.some(candidate => candidate.status.state === 'syncing') ?? false
+    const anySyncing = library?.libraries?.some(candidate => candidate.status.state === 'syncing') ?? false
+    const onList = page.kind === 'list'
     useEffect(() => {
-        if (!open || !anySyncing) return
+        if (!open || !onList || !anySyncing) return
         const timer = setTimeout(() => void loadLibrary(), SYNCING_POLL_MS)
         return () => clearTimeout(timer)
-    }, [open, anySyncing, library, loadLibrary])
+    }, [open, onList, anySyncing, library, loadLibrary])
 
     const toList = () => setPage({ kind: 'list' })
     const openConnect = () => {
@@ -142,7 +143,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                         ) : page.kind === 'skill' ? (
                             <LibrarySkillDetailPage
                                 skillId={page.skillId}
-                                onBack={toList}
+                                onBack={() => (page.fromLibraryId ? setPage({ kind: 'library', libraryId: page.fromLibraryId }) : toList())}
                                 reload={load}
                                 onEdit={skillId => setPage({ kind: 'skill-editor', skillId, seed: null })}
                                 onDeleted={() => {
@@ -152,7 +153,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                                 onOpenLibrary={libraryId => setPage({ kind: 'library', libraryId })}
                             />
                         ) : page.kind === 'library' ? (
-                            <LibraryDetailPage libraryId={page.libraryId} onBack={toList} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} reload={load} />
+                            <LibraryDetailPage libraryId={page.libraryId} onBack={toList} onOpenSkill={skillId => setPage({ kind: 'skill', skillId, fromLibraryId: page.libraryId })} reload={load} />
                         ) : page.kind === 'skill-new' ? (
                             <LibrarySkillSourcePage onBack={toList} onSeed={seed => setPage({ kind: 'skill-editor', skillId: null, seed })} />
                         ) : page.kind === 'skill-editor' ? (
@@ -169,7 +170,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                         ) : page.kind === 'build' ? (
                             <BuildCoworkerPage library={library} onBack={toList} onHired={close} onDirtyChange={setPageDirty} onBusyChange={setPageBusy} />
                         ) : (
-                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={managesABox ? () => setPage({ kind: 'build' }) : undefined} onOpenLibrary={libraryId => setPage({ kind: 'library', libraryId })} onConnectLibrary={openConnect} />
+                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={managesABox ? () => setPage({ kind: 'build' }) : undefined} onOpenLibrary={libraryId => setPage({ kind: 'library', libraryId })} onConnectLibrary={openConnect} onRetryLibraries={() => void loadLibrary()} />
                         )}
                     </PanelSteps>
                 </div>
@@ -193,6 +194,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
 function pageDepth(page: Page): number {
     if (page.kind === 'list') return 0
     if (page.kind === 'skill-editor') return 2
+    if (page.kind === 'skill' && page.fromLibraryId) return 2
     return 1
 }
 

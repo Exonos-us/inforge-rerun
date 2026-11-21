@@ -8,12 +8,13 @@ import { LibraryStatusBadge } from '@/components/presets/libraries/LibraryStatus
 import { Field } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { ExternalLinkIcon } from '@/lib/icons'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 export function LibraryFacts({ library, isAdmin }: { library: SkillLibraryDetail; isAdmin: boolean }) {
     const [autoSync, setAutoSync] = useState(library.autoSync)
     const [saving, setSaving] = useState(false)
+    const autoSyncId = useId()
 
     const toggleAutoSync = async (next: boolean) => {
         setAutoSync(next)
@@ -57,8 +58,8 @@ export function LibraryFacts({ library, isAdmin }: { library: SkillLibraryDetail
             </dl>
             {isAdmin && (
                 <div className="rounded-lg border px-3 py-2.5">
-                    <Field orientation="row" label="Keep in sync" helperText="Checks GitHub every 15 minutes. You can also sync by hand.">
-                        <Switch checked={autoSync} disabled={saving} onCheckedChange={next => void toggleAutoSync(next)} />
+                    <Field orientation="row" label="Keep in sync" htmlFor={autoSyncId} helperText="Checks GitHub every 15 minutes. You can also sync by hand.">
+                        <Switch id={autoSyncId} checked={autoSync} disabled={saving} onCheckedChange={next => void toggleAutoSync(next)} />
                     </Field>
                 </div>
             )}

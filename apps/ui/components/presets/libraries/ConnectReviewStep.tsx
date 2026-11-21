@@ -11,7 +11,7 @@ import { PanelScroller } from '@/components/ui/panel-list'
 import { Switch } from '@/components/ui/switch'
 import { FileTextIcon } from '@/lib/icons'
 import { Badge, Skeleton } from '@rerun/ui/primitives'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 export type ClashChoice = 'replace' | 'skip'
 
@@ -28,6 +28,7 @@ type ConnectReviewStepProps = {
 export function ConnectReviewStep({ request, preview, onPreview, choices, onChoice, autoSync, onAutoSync }: ConnectReviewStepProps) {
     const [error, setError] = useState<string | null>(null)
     const [attempt, setAttempt] = useState(0)
+    const autoSyncId = useId()
 
     useEffect(() => {
         if (preview) return
@@ -93,8 +94,8 @@ export function ConnectReviewStep({ request, preview, onPreview, choices, onChoi
             )}
 
             <div className="rounded-lg border px-3 py-2.5">
-                <Field orientation="row" label="Keep in sync" helperText="Checks GitHub every 15 minutes. You can also sync by hand.">
-                    <Switch checked={autoSync} onCheckedChange={onAutoSync} />
+                <Field orientation="row" label="Keep in sync" htmlFor={autoSyncId} helperText="Checks GitHub every 15 minutes. You can also sync by hand.">
+                    <Switch id={autoSyncId} checked={autoSync} onCheckedChange={onAutoSync} />
                 </Field>
             </div>
         </PanelScroller>

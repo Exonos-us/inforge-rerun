@@ -5,10 +5,10 @@ import type { SkillLibraryDetail } from '@/app/api/_services/skill-library.servi
 import { guarded } from '@/components/presets/action-guard'
 import { DisconnectLibraryDialog } from '@/components/presets/libraries/DisconnectLibraryDialog'
 import { LibraryErrorBanner } from '@/components/presets/libraries/LibraryErrorBanner'
+import { LibraryDetailSkills } from '@/components/presets/libraries/LibraryDetailSkills'
 import { LibraryFacts } from '@/components/presets/libraries/LibraryFacts'
 import { LibrarySyncHistory } from '@/components/presets/libraries/LibrarySyncHistory'
 import { useLibrarySync } from '@/components/presets/libraries/useLibrarySync'
-import { SectionTitle } from '@/components/presets/store-parts'
 import { Button } from '@/components/ui/button'
 import { ChevronLeftIcon, RefreshCwIcon } from '@/lib/icons'
 import { GitHubIcon } from '@rerun/ui/experts'
@@ -39,6 +39,7 @@ export function LibraryDetailPage({ libraryId, onBack, onOpenSkill, reload }: Li
     const [syncId, setSyncId] = useState<string | null>(null)
     const [starting, setStarting] = useState(false)
     const [disconnecting, setDisconnecting] = useState(false)
+    const [disconnectKey, setDisconnectKey] = useState(0)
     const load = useCallback(async () => setState(await fetchLibrary(libraryId)), [libraryId])
     useLibrarySync(syncId, (_sync, error) => {
         if (error) toast.error(error)
@@ -60,6 +61,11 @@ export function LibraryDetailPage({ libraryId, onBack, onOpenSkill, reload }: Li
         const timer = setTimeout(() => void load(), SYNCING_POLL_MS)
         return () => clearTimeout(timer)
     }, [syncing, syncId, state, load])
+
+    const openDisconnect = () => {
+        setDisconnectKey(disconnectKey + 1)
+        setDisconnecting(true)
+    }
 
     const syncNow = async () => {
         setStarting(true)
@@ -106,13 +112,14 @@ export function LibraryDetailPage({ libraryId, onBack, onOpenSkill, reload }: Li
             }
             footer={
                 isAdmin && (
-                    <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive max-sm:w-full" onClick={() => setDisconnecting(true)}>
+                    <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive max-sm:w-full" onClick={openDisconnect}>
                         Disconnect library
                     </Button>
                 )
             }
         >
             <DisconnectLibraryDialog
+                key={disconnectKey}
                 open={disconnecting}
                 onOpenChange={setDisconnecting}
                 library={library}
@@ -122,28 +129,9 @@ export function LibraryDetailPage({ libraryId, onBack, onOpenSkill, reload }: Li
                 }}
             />
             <div className="flex flex-col gap-5 p-4">
-                {library.status.state === 'error' && <LibraryErrorBanner status={library.status} syncedSha={library.syncedSha} isAdmin={isAdmin} onDisconnect={() => setDisconnecting(true)} />}
+                {library.status.state === 'error' && <LibraryErrorBanner status={library.status} syncedSha={library.syncedSha} isAdmin={isAdmin} onDisconnect={openDisconnect} />}
                 <LibraryFacts key={String(library.autoSync)} library={library} isAdmin={isAdmin} />
-                <section className="flex flex-col gap-2">
-                    <SectionTitle label="Skills" count={library.skills.length} />
-                    {library.skills.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">No skill has come in from this library yet.</p>
-                    ) : (
-                        <ul className="flex flex-col divide-y rounded-lg border">
-                            {library.skills.map(skill => (
-                                <li key={skill.id}>
-                                    <button type="button" onClick={() => onOpenSkill(skill.id)} className="flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2.5 text-left transition-colors outline-none hover:bg-muted/40 focus-visible:bg-muted/60">
-                                        <span className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
-                                            <span className="truncate text-sm font-medium">{skill.name}</span>
-                                            <span className="truncate font-mono text-[11px] text-muted-foreground">{skill.path}</span>
-                                        </span>
-                                        <span className="text-[11px] text-muted-foreground">{skill.usedBy > 0 ? `Used by ${skill.usedBy}` : 'Not used yet'}</span>
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
+                <LibraryDetailSkills skills={library.skills} onOpen={onOpenSkill} />
                 <LibrarySyncHistory history={library.history} />
             </div>
         </PageFrame>

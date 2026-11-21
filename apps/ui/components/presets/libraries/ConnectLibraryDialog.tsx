@@ -143,7 +143,7 @@ export function ConnectLibraryDialog({ open, onOpenChange, onClosed, onOpenLibra
                         </>
                     ) : (
                         <>
-                            <Button size="sm" variant="outline" disabled={connecting} onClick={() => (wizardIndex === 0 ? close() : setStep(WIZARD[wizardIndex - 1]))}>
+                            <Button size="sm" variant="outline" disabled={connecting || inspecting} onClick={() => (wizardIndex === 0 ? close() : setStep(WIZARD[wizardIndex - 1]))}>
                                 {wizardIndex === 0 ? 'Cancel' : 'Back'}
                             </Button>
                             {step === 'review' ? (

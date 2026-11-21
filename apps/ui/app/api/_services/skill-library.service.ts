@@ -60,7 +60,7 @@ export type LibrarySyncView = {
 export type SkillLibraryDetail = SkillLibraryCard & {
     connection: { id: string; label: string } | null
     autoSync: boolean
-    skills: { id: string; name: string; path: string; usedBy: number }[]
+    skills: { id: string; name: string; path: string; usedBy: number; pending: number }[]
     history: LibrarySyncView[]
 }
 
@@ -261,7 +261,10 @@ export async function getLibraryDetail(supabase: SupabaseClient<Database>, membe
         ...toCard(library, skills.length),
         connection: connection ? { id: connection.id, label: connection.label } : null,
         autoSync: library.auto_sync,
-        skills: skills.map(skill => ({ id: skill.id, name: skill.name, path: skill.source_path ?? '', usedBy: links.filter(link => link.skillId === skill.id && link.state !== 'removing').length })),
+        skills: skills.map(skill => {
+            const own = links.filter(link => link.skillId === skill.id)
+            return { id: skill.id, name: skill.name, path: skill.source_path ?? '', usedBy: own.filter(link => link.state !== 'removing').length, pending: own.filter(link => link.state !== 'synced').length }
+        }),
         history: (syncRows ?? []).map(toSyncView),
     }
 }

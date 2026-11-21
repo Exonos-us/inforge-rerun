@@ -4,6 +4,7 @@ import type { SkillLibraryCard } from '@/app/api/_services/skill-library.service
 import { relativeInSentence } from '@/components/presets/libraries/library-time'
 import { LibraryStatusBadge } from '@/components/presets/libraries/LibraryStatusBadge'
 import { SectionTitle, StoreActionCard, StoreCard } from '@/components/presets/store-parts'
+import { Button } from '@/components/ui/button'
 import { GitHubIcon } from '@rerun/ui/experts'
 
 export function LibrariesSection({ libraries, isAdmin, onOpen, onConnect }: { libraries: SkillLibraryCard[]; isAdmin: boolean; onOpen: (libraryId: string) => void; onConnect?: () => void }) {
@@ -19,6 +20,17 @@ export function LibrariesSection({ libraries, isAdmin, onOpen, onConnect }: { li
                 {isAdmin && onConnect && <StoreActionCard title="Connect a library" description="A GitHub repository in the Rerun library format." onOpen={onConnect} />}
             </div>
         </section>
+    )
+}
+
+export function LibrariesLoadError({ onRetry }: { onRetry: () => void }) {
+    return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed px-3 py-2.5">
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">The skill libraries did not load.</p>
+            <Button size="sm" variant="outline" onClick={onRetry}>
+                Retry
+            </Button>
+        </div>
     )
 }
 
