@@ -28,7 +28,9 @@ async function readCapped(response: Response, max: number, tooLarge = 'The repos
     const chunks: Uint8Array[] = []
     let total = 0
     for (;;) {
-        const { done, value } = await reader.read()
+        const { done, value } = await reader.read().catch(() => {
+            throw new LibraryError('unavailable', 'GitHub could not be reached.')
+        })
         if (done) break
         total += value.byteLength
         if (total > max) {

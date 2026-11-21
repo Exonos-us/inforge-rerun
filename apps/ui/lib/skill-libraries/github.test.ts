@@ -69,6 +69,21 @@ describe('githubLibraryClient', () => {
         await expect(client.downloadTarball('acme', 'lib', 'abc')).rejects.toMatchObject({ code: 'too_large' })
     })
 
+    it('reads a download dropped half-way as GitHub being unreachable', async () => {
+        let sent = false
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (sent) throw new TypeError('terminated')
+                sent = true
+                controller.enqueue(new Uint8Array(3))
+            },
+        })
+        const client = githubLibraryClient('tok', vi.fn(async () => new Response(body, { status: 200 })))
+        const failure = client.downloadTarball('acme', 'lib', 'abc')
+        await expect(failure).rejects.toBeInstanceOf(LibraryError)
+        await expect(failure).rejects.toMatchObject({ code: 'unavailable', message: 'GitHub could not be reached.' })
+    })
+
     it('says the manifest is too large, not the repository', async () => {
         const client = githubLibraryClient('tok', vi.fn(async () => new Response('x'.repeat(70 * 1024), { status: 200 })))
         await expect(client.readFile('acme', 'lib', 'rerun-library.yaml', 'main')).rejects.toMatchObject({ code: 'too_large', message: 'rerun-library.yaml is larger than 64 KB.' })
