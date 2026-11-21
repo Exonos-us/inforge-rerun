@@ -49,7 +49,7 @@ vi.mock('@/app/api/_services/github-library-access', () => ({ listGithubAccounts
 vi.mock('@/app/api/_services/library-skill-sync.service', () => ({ syncLibrarySkill: mocks.syncLibrarySkill }))
 vi.mock('@/supabase/server', () => ({ createClient: vi.fn(async () => mocks.memberClient) }))
 
-const { connectSkillLibraryAction, disconnectSkillLibraryAction, getLibrarySyncAction, getSkillLibraryAction, inspectGithubRepositoryAction, listSkillLibrariesAction, syncSkillLibraryNowAction } = await import('./skill-library.actions')
+const { connectSkillLibraryAction, disconnectSkillLibraryAction, getLibrarySyncAction, getSkillLibraryAction, inspectGithubRepositoryAction, listSkillLibrariesAction, previewSkillLibraryAction, syncSkillLibraryNowAction } = await import('./skill-library.actions')
 
 const connectParams = {
     connectionId: CONNECTION,
@@ -102,6 +102,21 @@ describe('inspectGithubRepositoryAction', () => {
     it('refuses a repository name that is not one', async () => {
         expect(await inspectGithubRepositoryAction({ connectionId: CONNECTION, owner: 'acme', repo: 'a b' })).toEqual({ ok: false, error: BAD_INPUT })
         expect(mocks.inspectRepository).not.toHaveBeenCalled()
+    })
+})
+
+describe('branch names', () => {
+    it.each(['../../../../user', 'main/../x', 'a//b', '/main', 'main/', 'main.', 'a@{1}', 'a b', ''])('refuses %j everywhere a branch is accepted', async branch => {
+        expect(await connectSkillLibraryAction({ ...connectParams, branch })).toEqual({ ok: false, error: BAD_INPUT })
+        expect(await previewSkillLibraryAction({ connectionId: CONNECTION, owner: 'acme', repo: 'skills', branch })).toEqual({ ok: false, error: BAD_INPUT })
+        expect(await inspectGithubRepositoryAction({ connectionId: CONNECTION, owner: 'acme', repo: 'skills', branch })).toEqual({ ok: false, error: BAD_INPUT })
+        expect(mocks.connectLibrary).not.toHaveBeenCalled()
+        expect(mocks.previewLibrary).not.toHaveBeenCalled()
+        expect(mocks.inspectRepository).not.toHaveBeenCalled()
+    })
+
+    it.each(['main', 'feature/x', 'release-1.2', 'user_name/fix.v2'])('accepts %j', async branch => {
+        expect(await previewSkillLibraryAction({ connectionId: CONNECTION, owner: 'acme', repo: 'skills', branch })).toMatchObject({ ok: true })
     })
 })
 

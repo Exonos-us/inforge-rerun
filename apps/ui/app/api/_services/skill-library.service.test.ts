@@ -192,6 +192,24 @@ describe('previewLibrary', () => {
         expect(filterValue(read, 'is', 'deleting_at')).toBeNull()
     })
 
+    it('flags a later folder whose skill name another folder already uses', async () => {
+        vi.mocked(readLibraryTarball).mockResolvedValue(
+            snapshotWith({
+                skills: [
+                    { path: 'skills/a-status', files: skillMd('Weekly status') },
+                    { path: 'skills/b-status', files: skillMd(' weekly STATUS') },
+                ],
+            })
+        )
+
+        const preview = await previewLibrary(WORKSPACE, 'conn-1', 'acme', 'skills', 'main')
+
+        expect(preview.skills).toEqual([
+            expect.objectContaining({ path: 'skills/a-status', problem: null }),
+            expect.objectContaining({ path: 'skills/b-status', problem: 'Another folder in this library uses the same name' }),
+        ])
+    })
+
     it('refuses a repository that is not a valid library', async () => {
         vi.mocked(readLibraryTarball).mockResolvedValue(snapshotWith({ manifestText: null }))
 
@@ -274,6 +292,15 @@ describe('connectLibrary', () => {
     })
 })
 
+describe('connectLibrary when the first sync cannot start', () => {
+    it('keeps the library and returns no sync', async () => {
+        vi.mocked(startLibrarySync).mockRejectedValue(new Error('database down'))
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+        await expect(connectLibrary(WORKSPACE, 'user-1', connectInput())).resolves.toEqual({ libraryId: 'lib-new', syncId: null })
+    })
+})
+
 describe('syncLibraryNow', () => {
     it('starts a manual sync', async () => {
         await expect(syncLibraryNow(WORKSPACE, 'lib-1')).resolves.toEqual({ syncId: 'sync-1' })
@@ -338,6 +365,21 @@ describe('disconnectLibrary', () => {
         const [remove] = db.writes('skill_libraries')
         expect(remove.method).toBe('delete')
         expect(remove.filters).toEqual(expect.arrayContaining([expect.objectContaining({ args: ['id', 'lib-1'] }), expect.objectContaining({ args: ['workspace_id', WORKSPACE] })]))
+    })
+
+    it('refuses while a sync holds the claim', async () => {
+        libraryRow!.syncing_since = new Date().toISOString()
+
+        await expect(disconnectLibrary(WORKSPACE, 'lib-1', 'remove')).rejects.toThrow('A sync is running. Try again in a moment.')
+        expect(markLibrarySkillDeleting).not.toHaveBeenCalled()
+        expect(detachLibrarySkills).not.toHaveBeenCalled()
+        expect(db.writes('skill_libraries')).toEqual([])
+    })
+
+    it('goes ahead over a stale claim', async () => {
+        libraryRow!.syncing_since = new Date(Date.now() - CLAIM_STALE_MS - 1000).toISOString()
+
+        await expect(disconnectLibrary(WORKSPACE, 'lib-1', 'keep')).resolves.toEqual({ removedSkillIds: [] })
     })
 
     it('marks every skill deleting and returns them to push', async () => {

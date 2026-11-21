@@ -82,6 +82,8 @@ const SYNC_GONE = 'That sync is gone.'
 const ALREADY_CONNECTED = 'This repository is already connected.'
 const ADOPTION_UNAVAILABLE = 'A skill chosen to be replaced is no longer available. Review the library again.'
 const FROM_ANOTHER_LIBRARY = 'A skill with this name comes from another library'
+const SAME_NAME_IN_LIBRARY = 'Another folder in this library uses the same name'
+const SYNC_RUNNING = 'A sync is running. Try again in a moment.'
 const UNIQUE_VIOLATION = '23505'
 const HISTORY_SHOWN = 50
 
@@ -174,10 +176,13 @@ export async function previewLibrary(workspaceId: number, connectionId: string, 
     const { data: storeRows } = await selectAll(createServiceRoleClient(), 'library_skills', ['id', 'name', 'source_library_id'] as const, { workspace_id: workspaceId, deleting_at: { isNull: true } })
     const storeByName = new Map((storeRows ?? []).map(row => [nameKey(row.name), row]))
 
+    const namesInLibrary = new Set<string>()
     const skills: LibraryPreviewSkill[] = snapshot.skills.map(folder => {
         const skillMd = folder.files.find(file => file.path === 'SKILL.md')
         const meta = parseSkillMeta(skillMd ? new TextDecoder().decode(skillMd.bytes) : '', folderOf(folder.path))
         const name = meta.name.trim() || folderOf(folder.path)
+        if (namesInLibrary.has(nameKey(name))) return { path: folder.path, name, description: meta.description, clash: null, problem: SAME_NAME_IN_LIBRARY }
+        namesInLibrary.add(nameKey(name))
         const taken = storeByName.get(nameKey(name))
         if (!taken) return { path: folder.path, name, description: meta.description, clash: null, problem: null }
         if (taken.source_library_id) return { path: folder.path, name, description: meta.description, clash: null, problem: FROM_ANOTHER_LIBRARY }
@@ -230,8 +235,14 @@ export async function connectLibrary(workspaceId: number, userId: string, input:
     if (error?.code === UNIQUE_VIOLATION) throw new Error(ALREADY_CONNECTED)
     if (error || !inserted) throw new Error(error?.message ?? 'The library could not be connected')
 
-    const { syncId } = await startLibrarySync(inserted.id, 'connect')
-    return { libraryId: inserted.id, syncId }
+    // The library exists from here: a sync that cannot start is retried by the schedule or Sync now.
+    try {
+        const { syncId } = await startLibrarySync(inserted.id, 'connect')
+        return { libraryId: inserted.id, syncId }
+    } catch (err) {
+        console.warn(`[skill-library] the first sync of library ${inserted.id} could not start:`, err instanceof Error ? err.message : String(err))
+        return { libraryId: inserted.id, syncId: null }
+    }
 }
 
 export async function getLibraryDetail(supabase: SupabaseClient<Database>, memberClient: SupabaseClient<Database>, workspaceId: number, libraryId: string): Promise<SkillLibraryDetail> {
@@ -281,7 +292,8 @@ export async function setLibraryAutoSync(workspaceId: number, libraryId: string,
 // 'remove' only marks the skills: the caller pushes the returned ids so their folders leave the engines.
 export async function disconnectLibrary(workspaceId: number, libraryId: string, skills: 'keep' | 'remove'): Promise<{ removedSkillIds: string[] }> {
     const supabase = createServiceRoleClient()
-    await loadLibrary(supabase, workspaceId, libraryId, ['id'] as const)
+    const library = await loadLibrary(supabase, workspaceId, libraryId, ['id', 'syncing_since'] as const)
+    if (isClaimFresh(library.syncing_since)) throw new Error(SYNC_RUNNING)
     const { data } = await selectAll(supabase, 'library_skills', ['id'] as const, { source_library_id: libraryId, workspace_id: workspaceId, deleting_at: { isNull: true } })
     const skillIds = (data ?? []).map(row => row.id)
     if (skills === 'keep') {

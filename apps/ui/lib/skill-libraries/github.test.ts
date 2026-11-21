@@ -34,6 +34,14 @@ describe('githubLibraryClient', () => {
         await expect(client.readFile('acme', 'lib', 'rerun-library.yaml', 'main')).resolves.toBe('format: 1\n')
     })
 
+    it.each(['../../../../user', 'main/../../x', 'a//b', '/main', 'main/', '.'])('refuses the ref %s without calling GitHub', async ref => {
+        const fetchImpl = vi.fn(async () => respond(200, { sha: 'abc', commit: { message: 'm' } }))
+        const client = githubLibraryClient('tok', fetchImpl)
+        await expect(client.resolveCommit('acme', 'lib', ref)).rejects.toMatchObject({ code: 'not_found' })
+        await expect(client.readFile('acme', 'lib', ref, 'main')).resolves.toBeNull()
+        expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
     it('resolves a branch to its commit sha and first message line', async () => {
         const client = githubLibraryClient('tok', vi.fn(async () => respond(200, { sha: 'abc', commit: { message: 'fix: one\n\nmore' } })))
         await expect(client.resolveCommit('acme', 'lib', 'feature/x')).resolves.toEqual({ sha: 'abc', message: 'fix: one' })

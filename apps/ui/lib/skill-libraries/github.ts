@@ -9,7 +9,13 @@ const MAX_REPOSITORY_PAGES = 3
 export const MAX_LIBRARY_TARBALL_BYTES = 100 * 1024 * 1024
 
 const segment = (value: string) => encodeURIComponent(value)
-const refPath = (ref: string) => ref.split('/').map(encodeURIComponent).join('/')
+// Slashes stay literal for a branch like feature/x, so a '..' segment would climb out of the
+// repository's route and reach another api.github.com endpoint with the token.
+function refPath(ref: string): string {
+    const segments = ref.split('/')
+    if (segments.some(part => part === '' || part === '.' || part === '..')) throw new LibraryError('not_found', 'Not found, or this account cannot see it.')
+    return segments.map(encodeURIComponent).join('/')
+}
 
 export function githubErrorOf(response: Pick<Response, 'status' | 'headers'>): LibraryError {
     const { status, headers } = response

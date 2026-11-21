@@ -36,7 +36,12 @@ function message(err: unknown, fallback: string): string {
 
 const id = z.string().uuid()
 const githubName = z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/)
-const branch = z.string().min(1).max(255)
+// A git ref name: no '..', '//', '@{', leading slash, or trailing slash or dot.
+const branch = z
+    .string()
+    .min(1)
+    .max(255)
+    .regex(/^(?!\/|.*(?:\.\.|\/\/|@\{))[A-Za-z0-9._\/-]+(?<![\/.])$/)
 const skillPath = z.string().regex(/^skills\/[a-z0-9-]+$/)
 
 const connectionParams = z.object({ connectionId: id })
