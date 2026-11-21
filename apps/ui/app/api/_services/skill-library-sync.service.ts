@@ -37,7 +37,7 @@ const TRANSIENT = new Set(['rate_limited', 'unavailable'])
 
 const LIBRARY_COLUMNS = ['id', 'workspace_id', 'connection_id', 'repo_owner', 'repo_name', 'branch', 'synced_sha', 'pending_sha', 'pending_adoptions', 'skipped_paths', 'created_by'] as const
 
-const ABANDONED = { code: 'unavailable', message: 'The sync stopped before it finished. The next one tries again.' }
+export const ABANDONED_SYNC_ERROR = { code: 'unavailable', message: 'The sync stopped before it finished. The next one tries again.' }
 const SUPERSEDED = { code: 'unavailable', message: 'Another sync took over.' }
 const NOT_STARTED = { code: 'unavailable', message: 'The sync could not be started. The next one tries again.' }
 
@@ -83,7 +83,7 @@ async function closeOpenSyncAsFailed(syncId: string, error: { code: string; mess
 }
 
 export async function closeAbandonedSync(syncId: string): Promise<void> {
-    await closeOpenSyncAsFailed(syncId, ABANDONED)
+    await closeOpenSyncAsFailed(syncId, ABANDONED_SYNC_ERROR)
 }
 
 // A row nobody will ever close (its run died) reads as failed once its claim would be stale, so a

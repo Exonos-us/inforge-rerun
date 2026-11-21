@@ -22,6 +22,7 @@ import {
     type LibrarySkillView,
 } from '@/app/api/_services/library-skill.service'
 import { syncAgentLibrarySkills, syncLibrarySkill, type LibrarySyncResult } from '@/app/api/_services/library-skill-sync.service'
+import { librarySkillSource, type LibrarySkillSourceView } from '@/app/api/_services/skill-library.service'
 import { deleteSkill, fetchSkillArchive } from '@/lib/engine/client'
 import { connectorSkillSlugs, readRegistry } from '@/lib/services/registry'
 import { readSkillArchive, toEditableFiles, zipToSkillFiles, type EditableSkillFile, type SkillFile } from '@/lib/skills/archive'
@@ -65,7 +66,9 @@ export async function listLibrarySkillsAction(): Promise<ActionResult<{ skills: 
     }
 }
 
-export async function getLibrarySkillAction(params: { skillId: string }): Promise<ActionResult<{ skill: LibrarySkillView; links: LibrarySkillLinkView[]; isAdmin: boolean }>> {
+export async function getLibrarySkillAction(params: {
+    skillId: string
+}): Promise<ActionResult<{ skill: LibrarySkillView; links: LibrarySkillLinkView[]; source: LibrarySkillSourceView | null; isAdmin: boolean }>> {
     try {
         const parsed = skillIdParams.safeParse(params)
         if (!parsed.success) return { ok: false, error: SKILL_GONE }
@@ -73,7 +76,8 @@ export async function getLibrarySkillAction(params: { skillId: string }): Promis
         const skill = await getLibrarySkill(ctx.supabase, ctx.workspace.id, parsed.data.skillId)
         if (!skill) return { ok: false, error: SKILL_GONE }
         const links = await listLibrarySkillLinks(await createClient(), [skill])
-        return { ok: true, skill, links, isAdmin: ctx.role === 'admin' }
+        const source = skill.sourceLibraryId ? await librarySkillSource(ctx.supabase, ctx.workspace.id, skill.id, skill.sourceLibraryId) : null
+        return { ok: true, skill, links, source, isAdmin: ctx.role === 'admin' }
     } catch (err) {
         return { ok: false, error: message(err, 'Could not read the skill') }
     }

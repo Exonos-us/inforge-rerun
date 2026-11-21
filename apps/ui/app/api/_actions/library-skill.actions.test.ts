@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
         connectorSkillSlugs: vi.fn(() => new Set<string>()),
         readSkillArchive: vi.fn(async () => ({ files: [] })),
         zipToSkillFiles: vi.fn(() => []),
+        librarySkillSource: vi.fn(async () => ({ libraryId: 'lib-1', libraryName: 'Acme skills', repo: 'acme/skills', path: 'skills/a', sha: null, url: 'https://github.com/acme/skills/tree/main/skills/a' })),
     }
 })
 vi.mock('next/server', () => ({ after: mocks.after }))
@@ -54,6 +55,7 @@ vi.mock('@/app/api/_services/library-skill.service', () => ({
     publishLibrarySkillRevision: mocks.publishLibrarySkillRevision,
 }))
 vi.mock('@/app/api/_services/library-skill-sync.service', () => ({ syncAgentLibrarySkills: mocks.syncAgentLibrarySkills, syncLibrarySkill: mocks.syncLibrarySkill }))
+vi.mock('@/app/api/_services/skill-library.service', () => ({ librarySkillSource: mocks.librarySkillSource }))
 vi.mock('@/app/api/_services/chat.service', () => ({ getAgentChatTarget: mocks.getAgentChatTarget }))
 vi.mock('@/lib/engine/client', () => ({ fetchSkillArchive: mocks.fetchSkillArchive, deleteSkill: mocks.deleteSkill }))
 vi.mock('@/lib/services/registry', () => ({ readRegistry: mocks.readRegistry, connectorSkillSlugs: mocks.connectorSkillSlugs }))
@@ -61,7 +63,7 @@ vi.mock('@/lib/skills/archive', () => ({ readSkillArchive: mocks.readSkillArchiv
 vi.mock('@/supabase/server', () => ({ createClient: vi.fn(async () => mocks.memberClient) }))
 vi.mock('@/supabase/serviceRole', () => ({ createServiceRoleClient: vi.fn(() => ({})) }))
 
-const { addLibrarySkillToCoworkersAction, buildCoworkerAction, deleteLibrarySkillAction, openLibrarySkillForEditAction, readCoworkerSkillAction, readZipSkillAction, removeOrphanLibrarySkillAction, saveLibrarySkillAction, syncLibrarySkillNowAction, unlinkLibrarySkillAction } = await import('./library-skill.actions')
+const { addLibrarySkillToCoworkersAction, buildCoworkerAction, deleteLibrarySkillAction, getLibrarySkillAction, openLibrarySkillForEditAction, readCoworkerSkillAction, readZipSkillAction, removeOrphanLibrarySkillAction, saveLibrarySkillAction, syncLibrarySkillNowAction, unlinkLibrarySkillAction } = await import('./library-skill.actions')
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -288,6 +290,19 @@ describe('a skill that comes from a library', () => {
         mocks.getLibrarySkill.mockResolvedValueOnce({ id: SKILL_A, sourceLibraryId: 'lib-1' })
         expect(await deleteLibrarySkillAction({ skillId: SKILL_A })).toEqual({ ok: false, error: FROM_LIBRARY })
         expect(mocks.markLibrarySkillDeleting).not.toHaveBeenCalled()
+    })
+
+    it('names its library and the folder in GitHub', async () => {
+        mocks.getLibrarySkill.mockResolvedValueOnce({ id: SKILL_A, sourceLibraryId: 'lib-1' })
+        const result = await getLibrarySkillAction({ skillId: SKILL_A })
+        expect(result).toMatchObject({ ok: true, source: { libraryId: 'lib-1', libraryName: 'Acme skills', url: 'https://github.com/acme/skills/tree/main/skills/a' } })
+        expect(mocks.librarySkillSource).toHaveBeenCalledWith(expect.anything(), 7, SKILL_A, 'lib-1')
+    })
+
+    it('has no source when it is an ordinary skill', async () => {
+        const result = await getLibrarySkillAction({ skillId: SKILL_A })
+        expect(result).toMatchObject({ ok: true, source: null })
+        expect(mocks.librarySkillSource).not.toHaveBeenCalled()
     })
 })
 
