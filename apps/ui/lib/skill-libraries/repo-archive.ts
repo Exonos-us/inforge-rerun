@@ -36,7 +36,7 @@ export async function readLibraryTarball(tarball: Uint8Array): Promise<RepoLibra
         const coworkers = new Set<string>()
         const teams = new Set<string>()
         let kept = 0
-        let refusal: string | null = null
+        let refusal = null as { code: 'too_large' | 'invalid_library'; message: string } | null
         let manifestTooLarge = false
 
         await extract({
@@ -69,7 +69,7 @@ export async function readLibraryTarball(tarball: Uint8Array): Promise<RepoLibra
                 let state = folders.get(folder)
                 if (!state) {
                     if (folders.size >= MAX_LIBRARY_SKILLS) {
-                        refusal = `The library holds more than ${MAX_LIBRARY_SKILLS} skills`
+                        refusal = { code: 'invalid_library', message: `The library holds more than ${MAX_LIBRARY_SKILLS} skills` }
                         return false
                     }
                     state = { tally: createSkillArchiveTally(), error: isSkillFolderName(folder) ? null : 'Folder names use lowercase letters, digits and hyphens' }
@@ -84,7 +84,7 @@ export async function readLibraryTarball(tarball: Uint8Array): Promise<RepoLibra
                 if (type === 'File') {
                     kept += entry.size
                     if (kept > MAX_LIBRARY_KEPT_BYTES) {
-                        refusal = `The library's skills are larger than ${MAX_LIBRARY_KEPT_BYTES / 1024 / 1024} MB`
+                        refusal = { code: 'too_large', message: `The library's skills are larger than ${MAX_LIBRARY_KEPT_BYTES / 1024 / 1024} MB` }
                         return false
                     }
                 }
@@ -94,7 +94,7 @@ export async function readLibraryTarball(tarball: Uint8Array): Promise<RepoLibra
         }).catch(err => {
             throw new LibraryError('invalid_library', `The repository archive could not be read: ${err instanceof Error ? err.message : 'unknown error'}`)
         })
-        if (refusal) throw new LibraryError(refusal.includes('MB') ? 'too_large' : 'invalid_library', refusal)
+        if (refusal) throw new LibraryError(refusal.code, refusal.message)
 
         const skills: RepoSkillFolder[] = []
         const problems: RepoSkillProblem[] = []
