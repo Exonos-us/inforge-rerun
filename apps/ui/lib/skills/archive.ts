@@ -53,12 +53,12 @@ export async function packSkill(files: SkillFile[]): Promise<Uint8Array<ArrayBuf
     })
 }
 
-async function walk(dir: string, root = dir): Promise<SkillFile[]> {
+export async function readFolderFiles(dir: string, root = dir): Promise<SkillFile[]> {
     const files: SkillFile[] = []
     for (const name of await readdir(dir)) {
         const path = resolve(dir, name)
         const info = await lstat(path)
-        if (info.isDirectory()) files.push(...(await walk(path, root)))
+        if (info.isDirectory()) files.push(...(await readFolderFiles(path, root)))
         else if (info.isFile()) files.push({ path: relative(root, path).split('\\').join('/'), bytes: new Uint8Array(await readFile(path)), executable: (info.mode & 0o111) !== 0 })
     }
     return files
@@ -94,7 +94,7 @@ export async function readSkillArchive(archive: Uint8Array, options: { stripTopF
         if (error) throw new Error(error)
 
         // By code unit, not localeCompare: SKILL.md leads the manifest, the way a listing shows it.
-        const files = (await walk(out)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+        const files = (await readFolderFiles(out)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
         const skillMd = new TextDecoder().decode(files.find(file => file.path === SKILL_ARCHIVE_ROOT_FILE)?.bytes)
         const meta = parseSkillMeta(skillMd, '')
         if (!meta.name.trim()) throw new Error('SKILL.md needs a name in its frontmatter')
