@@ -1659,6 +1659,10 @@ export type Database = {
           manifest: Json
           name: string
           revision: number
+          source_hash: string | null
+          source_library_id: string | null
+          source_path: string | null
+          source_sha: string | null
           tags: Json
           updated_at: string
           workspace_id: number
@@ -1675,6 +1679,10 @@ export type Database = {
           manifest?: Json
           name: string
           revision?: number
+          source_hash?: string | null
+          source_library_id?: string | null
+          source_path?: string | null
+          source_sha?: string | null
           tags?: Json
           updated_at?: string
           workspace_id: number
@@ -1691,6 +1699,10 @@ export type Database = {
           manifest?: Json
           name?: string
           revision?: number
+          source_hash?: string | null
+          source_library_id?: string | null
+          source_path?: string | null
+          source_sha?: string | null
           tags?: Json
           updated_at?: string
           workspace_id?: number
@@ -1701,6 +1713,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "library_skills_source_library_id_fkey"
+            columns: ["source_library_id"]
+            isOneToOne: false
+            referencedRelation: "skill_libraries"
             referencedColumns: ["id"]
           },
           {
@@ -2765,6 +2784,150 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      skill_libraries: {
+        Row: {
+          auto_sync: boolean
+          branch: string
+          connection_id: string | null
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          name: string
+          pending_adoptions: Json | null
+          pending_sha: string | null
+          repo_name: string
+          repo_owner: string
+          skipped_paths: Json
+          status: string
+          status_detail: Json | null
+          synced_at: string | null
+          synced_sha: string | null
+          syncing_run_id: string | null
+          syncing_since: string | null
+          updated_at: string
+          workspace_id: number
+        }
+        Insert: {
+          auto_sync?: boolean
+          branch: string
+          connection_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name: string
+          pending_adoptions?: Json | null
+          pending_sha?: string | null
+          repo_name: string
+          repo_owner: string
+          skipped_paths?: Json
+          status?: string
+          status_detail?: Json | null
+          synced_at?: string | null
+          synced_sha?: string | null
+          syncing_run_id?: string | null
+          syncing_since?: string | null
+          updated_at?: string
+          workspace_id: number
+        }
+        Update: {
+          auto_sync?: boolean
+          branch?: string
+          connection_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name?: string
+          pending_adoptions?: Json | null
+          pending_sha?: string | null
+          repo_name?: string
+          repo_owner?: string
+          skipped_paths?: Json
+          status?: string
+          status_detail?: Json | null
+          synced_at?: string | null
+          synced_sha?: string | null
+          syncing_run_id?: string | null
+          syncing_since?: string | null
+          updated_at?: string
+          workspace_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_libraries_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "global_app_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_libraries_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_libraries_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      skill_library_syncs: {
+        Row: {
+          commit_message: string | null
+          error: Json | null
+          finished_at: string | null
+          id: string
+          library_id: string
+          outcome: string | null
+          sha: string | null
+          stage: string
+          started_at: string
+          summary: Json | null
+          trigger: string
+        }
+        Insert: {
+          commit_message?: string | null
+          error?: Json | null
+          finished_at?: string | null
+          id: string
+          library_id: string
+          outcome?: string | null
+          sha?: string | null
+          stage?: string
+          started_at?: string
+          summary?: Json | null
+          trigger: string
+        }
+        Update: {
+          commit_message?: string | null
+          error?: Json | null
+          finished_at?: string | null
+          id?: string
+          library_id?: string
+          outcome?: string | null
+          sha?: string | null
+          stage?: string
+          started_at?: string
+          summary?: Json | null
+          trigger?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_library_syncs_library_id_fkey"
+            columns: ["library_id"]
+            isOneToOne: false
+            referencedRelation: "skill_libraries"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       slack_channel_agents: {
         Row: {
