@@ -144,7 +144,9 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
 
     const summary: SyncSummary = { added: [], updated: [], detached: [], skipped: [] }
     let outcome: SyncOutcome = 'failed'
-    let commit: GithubCommit | null = null
+    // Filled as soon as the commit is known, so a run failing while it downloads or reads still
+    // records which commit it was for.
+    const resolvedCommit: { value: GithubCommit | null } = { value: null }
     let failure: LibraryError | null = null
 
     try {
@@ -165,11 +167,12 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
                     if (err instanceof LibraryError && err.code === 'not_found') throw new LibraryError('branch_missing', `The branch "${library.branch}" is gone.`)
                     throw err
                 }))
+            resolvedCommit.value = resolved
             if (sync.trigger === 'schedule' && resolved.sha === library.synced_sha) return { commit: resolved, snapshot: null }
             await setStage('reading')
             return { commit: resolved, snapshot: await readLibraryTarball(await github.downloadTarball(owner, repo, resolved.sha)) }
         })
-        commit = fetched.commit
+        const { commit } = fetched
 
         if (!fetched.snapshot) {
             outcome = 'unchanged'
@@ -218,8 +221,8 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
             .update<SyncUpdate>({
                 stage: 'done',
                 outcome,
-                sha: commit?.sha ?? null,
-                commit_message: commit?.message ?? null,
+                sha: resolvedCommit.value?.sha ?? null,
+                commit_message: resolvedCommit.value?.message ?? null,
                 summary,
                 error: failure ? { code: failure.code, message: failure.message } : null,
                 finished_at: new Date().toISOString(),

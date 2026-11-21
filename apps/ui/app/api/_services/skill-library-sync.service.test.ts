@@ -218,6 +218,22 @@ describe('runLibrarySync', () => {
         expect(libraryUpdates()).toContainEqual(expect.objectContaining({ status: 'error', status_detail: expect.objectContaining({ code: 'invalid_library' }) }))
     })
 
+    it('keeps the commit on the sync row when its archive cannot be read', async () => {
+        vi.mocked(readLibraryTarball).mockRejectedValue(new LibraryError('invalid_library', 'not a tarball'))
+
+        await runLibrarySync('lib-1', 'sync-1')
+
+        expect(syncRowClose()?.payload).toMatchObject({ outcome: 'failed', sha: 'sha-new', commit_message: 'Add weekly status' })
+    })
+
+    it('keeps the commit on the sync row when its download fails', async () => {
+        github.downloadTarball.mockRejectedValue(new LibraryError('too_large', 'too big'))
+
+        await runLibrarySync('lib-1', 'sync-1')
+
+        expect(syncRowClose()?.payload).toMatchObject({ outcome: 'failed', sha: 'sha-new', commit_message: 'Add weekly status', error: expect.objectContaining({ code: 'too_large' }) })
+    })
+
     it('releases only its own claim', async () => {
         await runLibrarySync('lib-1', 'sync-1')
 
