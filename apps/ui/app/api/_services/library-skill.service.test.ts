@@ -9,7 +9,7 @@ const storage = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/storage/private', () => ({ uploadPrivateFile: storage.uploadPrivateFile, removePrivateFiles: storage.removePrivateFiles, downloadPrivateFile: vi.fn() }))
 
-import { copyLibraryLinks, linkLibrarySkills, linkState, markLibrarySkillDeleting, publishLibrarySkillRevision } from './library-skill.service'
+import { copyLibraryLinks, detachLibrarySkills, touchLibrarySkillSource, linkLibrarySkills, linkState, markLibrarySkillDeleting, publishLibrarySkillRevision } from './library-skill.service'
 
 const encode = (value: string) => new TextEncoder().encode(value)
 const SKILL_MD = '---\nname: "Weekly status"\ndescription: "The house format"\n---\n\nbody\n'
@@ -238,5 +238,43 @@ describe('publishLibrarySkillRevision from a library', () => {
         const db = fakeSupabase(table => (table === 'library_skills' ? { data: null, error: NAME_INDEX_VIOLATION } : undefined))
         const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: null, currentRevision: 0, files, tags: [] })
         expect(result).toMatchObject({ ok: false, code: 'name_taken' })
+    })
+})
+
+describe('touchLibrarySkillSource', () => {
+    it('moves only the sha of the skill', async () => {
+        const db = fakeSupabase()
+        await touchLibrarySkillSource(asClient(db), 'skill-1', 'sha-2')
+
+        const [update] = db.writes('library_skills')
+        expect(update.payload).toEqual({ source_sha: 'sha-2' })
+        expect(update.filters).toEqual([expect.objectContaining({ method: 'eq', args: ['id', 'skill-1'] })])
+    })
+
+    it('throws when the write fails', async () => {
+        const db = fakeSupabase(() => ({ error: { message: 'boom' } }))
+        await expect(touchLibrarySkillSource(asClient(db), 'skill-1', 'sha-2')).rejects.toThrow('boom')
+    })
+})
+
+describe('detachLibrarySkills', () => {
+    it('clears the four source columns of the given skills', async () => {
+        const db = fakeSupabase()
+        await detachLibrarySkills(asClient(db), ['a', 'b'])
+
+        const [update] = db.writes('library_skills')
+        expect(update.payload).toEqual({ source_library_id: null, source_path: null, source_sha: null, source_hash: null })
+        expect(update.filters).toEqual([expect.objectContaining({ method: 'in', args: ['id', ['a', 'b']] })])
+    })
+
+    it('writes nothing for an empty list', async () => {
+        const db = fakeSupabase()
+        await detachLibrarySkills(asClient(db), [])
+        expect(db.writes('library_skills')).toEqual([])
+    })
+
+    it('throws when the write fails', async () => {
+        const db = fakeSupabase(() => ({ error: { message: 'boom' } }))
+        await expect(detachLibrarySkills(asClient(db), ['a'])).rejects.toThrow('boom')
     })
 })

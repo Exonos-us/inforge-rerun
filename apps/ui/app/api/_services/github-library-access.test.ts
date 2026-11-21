@@ -97,6 +97,8 @@ describe('listGithubAccounts', () => {
             { id: 'a', label: 'work', status: 'connected' },
             { id: 'c', label: 'bot', status: 'needs_reconnect' },
         ])
+        const eqs = db.calls.filter(call => call.method === 'eq').map(call => call.args)
+        expect(eqs).toEqual(expect.arrayContaining([['workspace_id', 7], ['service_slug', 'github']]))
         expect(db.calls).toEqual(expect.arrayContaining([expect.objectContaining({ method: 'in', args: ['kind', ['oauth', 'key']] }), expect.objectContaining({ method: 'order', args: ['created_at', { ascending: true }] })]))
     })
 })

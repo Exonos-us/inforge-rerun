@@ -178,12 +178,14 @@ export async function publishLibrarySkillRevision(
 }
 
 export async function touchLibrarySkillSource(supabase: SupabaseClient<Database>, skillId: string, sha: string): Promise<void> {
-    await supabase.from('library_skills').update<LibrarySkillUpdate>({ source_sha: sha }).eq('id', skillId)
+    const { error } = await supabase.from('library_skills').update<LibrarySkillUpdate>({ source_sha: sha }).eq('id', skillId)
+    if (error) throw new Error(error.message)
 }
 
 export async function detachLibrarySkills(supabase: SupabaseClient<Database>, skillIds: string[]): Promise<void> {
     if (skillIds.length === 0) return
-    await supabase.from('library_skills').update<LibrarySkillUpdate>({ source_library_id: null, source_path: null, source_sha: null, source_hash: null }).in('id', skillIds)
+    const { error } = await supabase.from('library_skills').update<LibrarySkillUpdate>({ source_library_id: null, source_path: null, source_sha: null, source_hash: null }).in('id', skillIds)
+    if (error) throw new Error(error.message)
 }
 
 // What the editor opens: the files of the current revision, read on the server from the private

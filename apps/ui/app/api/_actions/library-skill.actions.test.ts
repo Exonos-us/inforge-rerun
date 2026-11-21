@@ -277,6 +277,13 @@ describe('a skill that comes from a library', () => {
         expect(mocks.publishLibrarySkillRevision).not.toHaveBeenCalled()
     })
 
+    it('cannot be saved over when the skill is gone', async () => {
+        mocks.getLibrarySkill.mockResolvedValueOnce(null)
+        const result = await saveLibrarySkillAction(skillForm([{ path: 'SKILL.md', body: '---\nname: A\n---' }], { skillId: SKILL_A, currentRevision: '1' }))
+        expect(result).toEqual({ ok: false, error: 'That skill is gone.' })
+        expect(mocks.publishLibrarySkillRevision).not.toHaveBeenCalled()
+    })
+
     it('cannot be deleted', async () => {
         mocks.getLibrarySkill.mockResolvedValueOnce({ id: SKILL_A, sourceLibraryId: 'lib-1' })
         expect(await deleteLibrarySkillAction({ skillId: SKILL_A })).toEqual({ ok: false, error: FROM_LIBRARY })
