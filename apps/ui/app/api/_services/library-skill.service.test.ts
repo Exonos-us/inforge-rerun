@@ -38,7 +38,7 @@ describe('publishLibrarySkillRevision', () => {
         })
         const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: 'skill-1', currentRevision: 4, files, tags: [] })
 
-        expect(result).toEqual({ ok: false, error: 'Someone saved this skill meanwhile. Reload to see their version.' })
+        expect(result).toEqual({ ok: false, error: 'Someone saved this skill meanwhile. Reload to see their version.', code: 'stale' })
         const uploaded = storage.uploadPrivateFile.mock.calls[0][2]
         expect(uploaded).toMatch(/^7\/skill-1\/r5-[0-9a-f-]{36}\.tar\.gz$/)
         expect(storage.removePrivateFiles).toHaveBeenCalledWith(expect.anything(), 'skill-archives', [uploaded])
@@ -57,7 +57,7 @@ describe('publishLibrarySkillRevision', () => {
         const db = fakeSupabase(table => (table === 'library_skills' ? { error: NAME_INDEX_VIOLATION } : undefined))
         const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: null, currentRevision: 0, files, tags: [] })
 
-        expect(result).toEqual({ ok: false, error: 'A skill with this name already exists.' })
+        expect(result).toEqual({ ok: false, error: 'A skill with this name already exists.', code: 'name_taken' })
         expect(storage.removePrivateFiles).toHaveBeenCalled()
     })
 
@@ -65,7 +65,7 @@ describe('publishLibrarySkillRevision', () => {
         const db = fakeSupabase((table, calls) => (table === 'library_skills' && hasWrite(calls, 'update') ? { error: NAME_INDEX_VIOLATION } : undefined))
         const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: 'skill-1', currentRevision: 4, files, tags: [] })
 
-        expect(result).toEqual({ ok: false, error: 'A skill with this name already exists.' })
+        expect(result).toEqual({ ok: false, error: 'A skill with this name already exists.', code: 'name_taken' })
         expect(storage.removePrivateFiles).toHaveBeenCalled()
     })
 
@@ -73,7 +73,7 @@ describe('publishLibrarySkillRevision', () => {
         const db = fakeSupabase(table => (table === 'library_skills' ? { error: { code: '23505', message: 'duplicate key value violates unique constraint "library_skills_pkey"' } } : undefined))
         const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: null, currentRevision: 0, files, tags: [] })
 
-        expect(result).toEqual({ ok: false, error: 'duplicate key value violates unique constraint "library_skills_pkey"' })
+        expect(result).toEqual({ ok: false, error: 'duplicate key value violates unique constraint "library_skills_pkey"', code: 'failed' })
     })
 
     it('says the skill is being deleted when that is why the save matched nothing', async () => {
@@ -83,7 +83,7 @@ describe('publishLibrarySkillRevision', () => {
         })
         const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: 'skill-1', currentRevision: 4, files, tags: [] })
 
-        expect(result).toEqual({ ok: false, error: 'This skill is being deleted.' })
+        expect(result).toEqual({ ok: false, error: 'This skill is being deleted.', code: 'deleting' })
         expect(storage.removePrivateFiles).toHaveBeenCalled()
     })
 
@@ -91,7 +91,7 @@ describe('publishLibrarySkillRevision', () => {
         const db = fakeSupabase()
         const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: null, currentRevision: 0, files: [{ path: 'notes.md', bytes: encode('n'), executable: false }], tags: [] })
 
-        expect(result.ok).toBe(false)
+        expect(result).toMatchObject({ ok: false, code: 'invalid' })
         expect(storage.uploadPrivateFile).not.toHaveBeenCalled()
     })
 })
@@ -222,5 +222,21 @@ describe('markLibrarySkillDeleting', () => {
         await expect(markLibrarySkillDeleting(asClient(db), 7, 's1')).rejects.toThrow('connection reset')
 
         expect(db.writes('library_skills')).toEqual([])
+    })
+})
+
+describe('publishLibrarySkillRevision from a library', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    it('writes the source columns with the revision', async () => {
+        const db = fakeSupabase((table, calls) => (table === 'library_skills' && hasWrite(calls, 'insert') ? { data: { id: 'new-id' } } : undefined))
+        await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: null, skillId: null, currentRevision: 0, files, tags: [], source: { libraryId: 'lib-1', path: 'skills/weekly', sha: 'abc', hash: 'h1' } })
+        expect(db.writes('library_skills')[0].payload).toMatchObject({ created_by: null, source_library_id: 'lib-1', source_path: 'skills/weekly', source_sha: 'abc', source_hash: 'h1' })
+    })
+
+    it('says a name clash with a code', async () => {
+        const db = fakeSupabase(table => (table === 'library_skills' ? { data: null, error: NAME_INDEX_VIOLATION } : undefined))
+        const result = await publishLibrarySkillRevision(asClient(db), { workspaceId: 7, userId: 'u1', skillId: null, currentRevision: 0, files, tags: [] })
+        expect(result).toMatchObject({ ok: false, code: 'name_taken' })
     })
 })

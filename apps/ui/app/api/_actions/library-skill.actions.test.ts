@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => {
         liveLibrarySkillIds: vi.fn(async (_s: unknown, _w: number, ids: string[]) => ids),
         linkLibrarySkills: vi.fn(async () => {}),
         libraryLinksOfAgent: vi.fn(async (): Promise<{ skillId: string; slug: string }[]> => []),
-        getLibrarySkill: vi.fn(async (): Promise<{ id: string } | null> => ({ id: SKILL_A })),
+        getLibrarySkill: vi.fn(async (): Promise<{ id: string; sourceLibraryId?: string | null } | null> => ({ id: SKILL_A })),
         markLibrarySkillUnlinked: vi.fn(async () => {}),
         markLibrarySkillDeleting: vi.fn(async () => {}),
         openLibrarySkillFiles: vi.fn(async () => ({ revision: 1, tags: [], files: [] })),
@@ -264,6 +264,23 @@ describe('a skill of another workspace', () => {
         expect(mocks.markLibrarySkillDeleting).not.toHaveBeenCalled()
         expect(mocks.syncLibrarySkill).not.toHaveBeenCalled()
         mocks.getLibrarySkill.mockResolvedValue({ id: SKILL_A })
+    })
+})
+
+describe('a skill that comes from a library', () => {
+    const FROM_LIBRARY = 'This skill comes from a library. Edit it in GitHub.'
+
+    it('cannot be edited', async () => {
+        mocks.getLibrarySkill.mockResolvedValueOnce({ id: SKILL_A, sourceLibraryId: 'lib-1' })
+        const result = await saveLibrarySkillAction(skillForm([{ path: 'SKILL.md', body: '---\nname: A\n---' }], { skillId: SKILL_A, currentRevision: '1' }))
+        expect(result).toEqual({ ok: false, error: FROM_LIBRARY })
+        expect(mocks.publishLibrarySkillRevision).not.toHaveBeenCalled()
+    })
+
+    it('cannot be deleted', async () => {
+        mocks.getLibrarySkill.mockResolvedValueOnce({ id: SKILL_A, sourceLibraryId: 'lib-1' })
+        expect(await deleteLibrarySkillAction({ skillId: SKILL_A })).toEqual({ ok: false, error: FROM_LIBRARY })
+        expect(mocks.markLibrarySkillDeleting).not.toHaveBeenCalled()
     })
 })
 

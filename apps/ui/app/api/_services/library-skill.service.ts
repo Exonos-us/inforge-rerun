@@ -18,7 +18,7 @@ type LibrarySkillUpdate = Database['public']['Tables']['library_skills']['Update
 type AgentLibrarySkillInsert = Database['public']['Tables']['agent_library_skills']['Insert']
 type AgentLibrarySkillUpdate = Database['public']['Tables']['agent_library_skills']['Update']
 
-const LIBRARY_SKILL_COLUMNS = ['id', 'name', 'description', 'body', 'tags', 'manifest', 'revision', 'archive_bytes', 'updated_at'] as const
+const LIBRARY_SKILL_COLUMNS = ['id', 'name', 'description', 'body', 'tags', 'manifest', 'revision', 'archive_bytes', 'updated_at', 'source_library_id'] as const
 type LibrarySkillRow = Pick<Database['public']['Tables']['library_skills']['Row'], (typeof LIBRARY_SKILL_COLUMNS)[number]>
 
 const manifestFromRow = z.array(z.object({ path: z.string(), bytes: z.number(), executable: z.boolean() })).catch([])
@@ -34,6 +34,7 @@ export type LibrarySkillView = {
     revision: number
     archiveBytes: number
     updatedAt: string
+    sourceLibraryId: string | null
 }
 
 function librarySkillView(row: LibrarySkillRow): LibrarySkillView {
@@ -47,6 +48,7 @@ function librarySkillView(row: LibrarySkillRow): LibrarySkillView {
         revision: row.revision,
         archiveBytes: row.archive_bytes,
         updatedAt: row.updated_at,
+        sourceLibraryId: row.source_library_id,
     }
 }
 
@@ -89,7 +91,9 @@ export async function listLibrarySkillLinks(memberClient: SupabaseClient<Databas
     })
 }
 
-export type PublishResult = { ok: true; skillId: string; revision: number } | { ok: false; error: string }
+export type PublishFailureCode = 'name_taken' | 'stale' | 'deleting' | 'invalid' | 'failed'
+export type PublishResult = { ok: true; skillId: string; revision: number } | { ok: false; error: string; code: PublishFailureCode }
+export type LibrarySkillSource = { libraryId: string; path: string; sha: string; hash: string }
 
 const STALE_REVISION = 'Someone saved this skill meanwhile. Reload to see their version.'
 const SKILL_DELETING = 'This skill is being deleted.'
@@ -101,16 +105,16 @@ function nameTaken(error: { code?: string; message?: string; details?: string } 
     return `${error.message ?? ''} ${error.details ?? ''}`.includes('library_skills_workspace_name_idx')
 }
 
-async function staleSaveError(supabase: SupabaseClient<Database>, workspaceId: number, skillId: string): Promise<string> {
+async function staleSaveFailure(supabase: SupabaseClient<Database>, workspaceId: number, skillId: string): Promise<PublishResult> {
     const { data } = await selectMaybeSingle(supabase, 'library_skills', ['deleting_at'] as const, { id: skillId, workspace_id: workspaceId })
-    return !data || data.deleting_at ? SKILL_DELETING : STALE_REVISION
+    return !data || data.deleting_at ? { ok: false, error: SKILL_DELETING, code: 'deleting' } : { ok: false, error: STALE_REVISION, code: 'stale' }
 }
 
 // `currentRevision` is the revision the editor opened, sent by the browser: re-reading it here
 // would let a second admin's save silently replace the first one's.
 export async function publishLibrarySkillRevision(
     supabase: SupabaseClient<Database>,
-    params: { workspaceId: number; userId: string; skillId: string | null; currentRevision: number; files: SkillFile[]; tags: string[] }
+    params: { workspaceId: number; userId: string | null; skillId: string | null; currentRevision: number; files: SkillFile[]; tags: string[]; source?: LibrarySkillSource }
 ): Promise<PublishResult> {
     let archive: Uint8Array<ArrayBuffer>
     let read: Awaited<ReturnType<typeof readSkillArchive>>
@@ -118,7 +122,7 @@ export async function publishLibrarySkillRevision(
         archive = await packSkill(params.files)
         read = await readSkillArchive(archive)
     } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'This skill folder is not valid' }
+        return { ok: false, error: err instanceof Error ? err.message : 'This skill folder is not valid', code: 'invalid' }
     }
 
     const skillId = params.skillId ?? randomUuid()
@@ -138,6 +142,7 @@ export async function publishLibrarySkillRevision(
         archive_bytes: archive.byteLength,
         revision,
         updated_at: new Date().toISOString(),
+        ...(params.source ? { source_library_id: params.source.libraryId, source_path: params.source.path, source_sha: params.source.sha, source_hash: params.source.hash } : {}),
     }
 
     if (!params.skillId) {
@@ -148,7 +153,7 @@ export async function publishLibrarySkillRevision(
             .single<{ id: string }>()
         if (error || !data) {
             await discardUpload()
-            return { ok: false, error: nameTaken(error) ? NAME_TAKEN : (error?.message ?? 'Could not publish the skill') }
+            return nameTaken(error) ? { ok: false, error: NAME_TAKEN, code: 'name_taken' } : { ok: false, error: error?.message ?? 'Could not publish the skill', code: 'failed' }
         }
         return { ok: true, skillId: data.id, revision }
     }
@@ -163,13 +168,22 @@ export async function publishLibrarySkillRevision(
         .select('id')
     if (error) {
         await discardUpload()
-        return { ok: false, error: nameTaken(error) ? NAME_TAKEN : error.message }
+        return nameTaken(error) ? { ok: false, error: NAME_TAKEN, code: 'name_taken' } : { ok: false, error: error.message, code: 'failed' }
     }
     if (!data?.length) {
         await discardUpload()
-        return { ok: false, error: await staleSaveError(supabase, params.workspaceId, params.skillId) }
+        return staleSaveFailure(supabase, params.workspaceId, params.skillId)
     }
     return { ok: true, skillId: params.skillId, revision }
+}
+
+export async function touchLibrarySkillSource(supabase: SupabaseClient<Database>, skillId: string, sha: string): Promise<void> {
+    await supabase.from('library_skills').update<LibrarySkillUpdate>({ source_sha: sha }).eq('id', skillId)
+}
+
+export async function detachLibrarySkills(supabase: SupabaseClient<Database>, skillIds: string[]): Promise<void> {
+    if (skillIds.length === 0) return
+    await supabase.from('library_skills').update<LibrarySkillUpdate>({ source_library_id: null, source_path: null, source_sha: null, source_hash: null }).in('id', skillIds)
 }
 
 // What the editor opens: the files of the current revision, read on the server from the private

@@ -31,6 +31,7 @@ import { createServiceRoleClient } from '@/supabase/serviceRole'
 import type { ActionResult } from './space.actions'
 
 const ADMINS_ONLY = 'Only workspace admins can publish, edit or delete company skills.'
+const FROM_LIBRARY = 'This skill comes from a library. Edit it in GitHub.'
 const SKILL_GONE = 'That skill is gone.'
 const BAD_INPUT = 'The request could not be read. Reload and try again.'
 
@@ -128,11 +129,16 @@ export async function saveLibrarySkillAction(form: FormData): Promise<ActionResu
             tags: parseJson(form.get('tags'), []),
         })
         if (!fields.success) return { ok: false, error: 'The skill could not be read from the form. Reload and try again.' }
+        if (fields.data.skillId) {
+            const existing = await getLibrarySkill(ctx.supabase, ctx.workspace.id, fields.data.skillId)
+            if (!existing) return { ok: false, error: SKILL_GONE }
+            if (existing.sourceLibraryId) return { ok: false, error: FROM_LIBRARY }
+        }
         const read = await filesFromForm(form)
         if (!read.ok) return read
         const tags = [...new Set(fields.data.tags)]
         const result = await publishLibrarySkillRevision(ctx.supabase, { workspaceId: ctx.workspace.id, userId: ctx.userId, ...fields.data, tags, files: read.files })
-        if (!result.ok) return result
+        if (!result.ok) return { ok: false, error: result.error }
         // The response does not wait for every engine; after() keeps the push from being cut off.
         after(() => syncLibrarySkill(result.skillId).then(() => undefined, () => undefined))
         return { ok: true, skillId: result.skillId, revision: result.revision }
@@ -202,7 +208,9 @@ export async function deleteLibrarySkillAction(params: { skillId: string }): Pro
     try {
         const ctx = await requireAdminContext(ADMINS_ONLY)
         const parsed = skillIdParams.safeParse(params)
-        if (!parsed.success || !(await getLibrarySkill(ctx.supabase, ctx.workspace.id, parsed.data.skillId))) return { ok: false, error: SKILL_GONE }
+        const skill = parsed.success ? await getLibrarySkill(ctx.supabase, ctx.workspace.id, parsed.data.skillId) : null
+        if (!parsed.success || !skill) return { ok: false, error: SKILL_GONE }
+        if (skill.sourceLibraryId) return { ok: false, error: FROM_LIBRARY }
         await markLibrarySkillDeleting(ctx.supabase, ctx.workspace.id, parsed.data.skillId)
         return { ok: true, sync: await syncLibrarySkill(parsed.data.skillId) }
     } catch (err) {
