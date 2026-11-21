@@ -3,6 +3,8 @@
 import type { LibrarySkillListEntry } from '@/app/api/_actions/library-skill.actions'
 import type { PresetStoreView } from '@/app/api/_actions/preset.actions'
 import type { CoworkerPresetView, TeamPresetView } from '@/app/api/_services/preset.service'
+import type { SkillLibraryCard } from '@/app/api/_services/skill-library.service'
+import { LibrariesSection } from '@/components/presets/libraries/LibrariesSection'
 import { AddButton, EmptyPitch, Group } from '@/components/connections/AiProvidersPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,9 +23,24 @@ import { AreaChip, SectionTitle, StoreActionCard } from './store-parts'
 // at a hundred cards: the grid scrolls, the search is how you move.
 type StoreKind = 'all' | 'teams' | 'coworkers' | 'skills'
 
-export type StoreLibrary = { skills: LibrarySkillListEntry[]; isAdmin: boolean }
+export type StoreLibrary = { skills: LibrarySkillListEntry[]; isAdmin: boolean; libraries: SkillLibraryCard[] }
 
-export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, onNewTeam, onNewCoworker, library, onOpenSkill, onNewSkill, onBuildCoworker }: { store: PresetStoreView | null; onOpenPreset: (presetId: string) => void; onHireTeam: (teamId: string) => void; onEditTeam: (teamId: string | null) => void; onNewTeam: () => void; onNewCoworker: () => void; library: StoreLibrary | null; onOpenSkill: (skillId: string) => void; onNewSkill?: () => void; onBuildCoworker?: () => void }) {
+type PresetStoreListProps = {
+    store: PresetStoreView | null
+    onOpenPreset: (presetId: string) => void
+    onHireTeam: (teamId: string) => void
+    onEditTeam: (teamId: string | null) => void
+    onNewTeam: () => void
+    onNewCoworker: () => void
+    library: StoreLibrary | null
+    onOpenSkill: (skillId: string) => void
+    onNewSkill?: () => void
+    onBuildCoworker?: () => void
+    onOpenLibrary: (libraryId: string) => void
+    onConnectLibrary?: () => void
+}
+
+export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, onNewTeam, onNewCoworker, library, onOpenSkill, onNewSkill, onBuildCoworker, onOpenLibrary, onConnectLibrary }: PresetStoreListProps) {
     const [query, setQuery] = useState('')
     const [pickedKind, setKind] = useState<StoreKind>('all')
     const kind = pickedKind === 'skills' && !library ? 'all' : pickedKind
@@ -38,10 +55,13 @@ export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, o
     const skills = useMemo(() => (library?.skills ?? []).filter(skill => showSkills && matchesLibrarySkill(skill, needle, area)), [library, showSkills, needle, area])
     const pendingSyncs = useMemo(() => (library?.skills ?? []).reduce((sum, skill) => sum + skill.pending, 0), [library])
     const canNewSkill = Boolean(library?.isAdmin && onNewSkill)
+    const connectLibrary = library?.isAdmin ? onConnectLibrary : undefined
+    const libraries = useMemo(() => (library?.libraries ?? []).filter(candidate => showSkills && area === null && matchesLibrary(candidate, needle)), [library, showSkills, area, needle])
+    const libraryNames = useMemo(() => new Map((library?.libraries ?? []).map(candidate => [candidate.id, candidate.name])), [library])
 
     if (!store) return <StoreSkeleton />
 
-    if (store.presets.length === 0 && store.teams.length === 0 && (library?.skills.length ?? 0) === 0) {
+    if (store.presets.length === 0 && store.teams.length === 0 && (library?.skills.length ?? 0) === 0 && (library?.libraries.length ?? 0) === 0) {
         return (
             <PanelScroller className="flex flex-col gap-6 p-4">
                 <Group title="Coworkers">
@@ -52,6 +72,7 @@ export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, o
                                 <AddButton label="New coworker" onClick={onNewCoworker} />
                                 {onBuildCoworker && <AddButton label="Build from scratch" onClick={onBuildCoworker} />}
                                 {canNewSkill && <AddButton label="New skill" onClick={onNewSkill} />}
+                                {connectLibrary && <AddButton label="Connect a library" onClick={connectLibrary} />}
                             </div>
                         }
                     />
@@ -88,7 +109,7 @@ export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, o
             </div>
 
             <PanelScroller className="flex flex-col gap-5 p-4">
-                {teams.length === 0 && presets.length === 0 && skills.length === 0 ? (
+                {teams.length === 0 && presets.length === 0 && skills.length === 0 && libraries.length === 0 ? (
                     <div className="flex flex-col items-center gap-3 py-16 text-center">
                         <p className="text-sm text-muted-foreground">
                             Nothing matches{needle ? ` “${query.trim()}”` : ''}
@@ -115,6 +136,8 @@ export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, o
                     </div>
                 ) : (
                     <>
+                        {libraries.length > 0 && <LibrariesSection libraries={libraries} isAdmin={library?.isAdmin ?? false} onOpen={onOpenLibrary} onConnect={connectLibrary} />}
+
                         {(teams.length > 0 || (!filtering && showTeams)) && (
                             <section className="flex flex-col gap-2">
                                 <header className="flex items-center gap-2">
@@ -148,7 +171,7 @@ export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, o
                             </section>
                         )}
 
-                        {library && (skills.length > 0 || (!filtering && showSkills && canNewSkill)) && <LibrarySkillsSection skills={skills} pendingSyncs={pendingSyncs} isAdmin={library.isAdmin} onOpen={onOpenSkill} onNew={onNewSkill} />}
+                        {library && (skills.length > 0 || (!filtering && showSkills && canNewSkill)) && <LibrarySkillsSection skills={skills} pendingSyncs={pendingSyncs} isAdmin={library.isAdmin} libraryNames={libraryNames} onOpen={onOpenSkill} onNew={onNewSkill} onConnect={library.libraries.length === 0 ? connectLibrary : undefined} />}
 
                         <p className="text-xs text-muted-foreground">A preset stores the definition, never credentials and never memory: every hire starts fresh, wired the same way.</p>
                     </>
@@ -156,6 +179,11 @@ export function PresetStoreList({ store, onOpenPreset, onHireTeam, onEditTeam, o
             </PanelScroller>
         </div>
     )
+}
+
+function matchesLibrary(library: SkillLibraryCard, needle: string): boolean {
+    if (!needle) return true
+    return [library.name, library.repo, library.description].join(' ').toLowerCase().includes(needle)
 }
 
 function matchesPreset(preset: CoworkerPresetView, needle: string, area: PresetArea | null): boolean {

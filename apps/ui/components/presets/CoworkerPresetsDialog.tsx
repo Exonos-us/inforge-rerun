@@ -2,6 +2,7 @@
 
 import { listLibrarySkillsAction } from '@/app/api/_actions/library-skill.actions'
 import { getPresetStoreAction, type PresetStoreView } from '@/app/api/_actions/preset.actions'
+import { listSkillLibrariesAction } from '@/app/api/_actions/skill-library.actions'
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog'
 import { PanelDialogContent } from '@/components/dialogs/PanelDialogContent'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,9 @@ import { TeamPresetFormPage } from './TeamPresetFormPage'
 
 // The Coworkers Store: saved coworker definitions as cards, the teams made of them, and the two
 // ways out — one hire from a coworker's page, or a whole project from the wizard.
-type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string } | { kind: 'skill-new' } | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null } | { kind: 'build' }
+type Page = { kind: 'list' } | { kind: 'detail'; presetId: string } | { kind: 'project'; teamId: string | null } | { kind: 'team-form'; teamId: string | null } | { kind: 'save-coworker' } | { kind: 'skill'; skillId: string } | { kind: 'skill-new' } | { kind: 'skill-editor'; skillId: string | null; seed: EditorFile[] | null } | { kind: 'build' } | { kind: 'library'; libraryId: string }
+
+const SYNCING_POLL_MS = 5000
 
 export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const [page, setPage] = useState<Page>({ kind: 'list' })
@@ -36,15 +39,16 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
     const [pageDirty, setPageDirty] = useState(false)
     const [pageBusy, setPageBusy] = useState(false)
     const [confirmingClose, setConfirmingClose] = useState(false)
+    const [connectOpen, setConnectOpen] = useState(false)
     const focus = useWorkspaceSettingsStore(s => s.focus)
     const clearFocus = useWorkspaceSettingsStore(s => s.clearFocus)
     const managesABox = useManageableSpaceIds().size > 0
 
     const loadLibrary = useCallback(async () => {
-        const result = await listLibrarySkillsAction().catch(() => null)
+        const [result, libraries] = await Promise.all([listLibrarySkillsAction().catch(() => null), listSkillLibrariesAction().catch(() => null)])
         if (result?.ok) {
             libraryFailedRef.current = false
-            setLibrary({ skills: result.skills, isAdmin: result.isAdmin })
+            setLibrary({ skills: result.skills, isAdmin: result.isAdmin, libraries: libraries?.ok ? libraries.libraries : [] })
             return
         }
         setLibrary(null)
@@ -72,6 +76,13 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
         void load()
         // eslint-disable-next-line react-hooks/exhaustive-deps -- focus is read once at open, not re-acted on
     }, [open, load])
+
+    const anySyncing = library?.libraries.some(candidate => candidate.status.state === 'syncing') ?? false
+    useEffect(() => {
+        if (!open || !anySyncing) return
+        const timer = setTimeout(() => void loadLibrary(), SYNCING_POLL_MS)
+        return () => clearTimeout(timer)
+    }, [open, anySyncing, library, loadLibrary])
 
     const toList = () => setPage({ kind: 'list' })
     const close = () => onOpenChange(false)
@@ -148,7 +159,7 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                         ) : page.kind === 'build' ? (
                             <BuildCoworkerPage library={library} onBack={toList} onHired={close} onDirtyChange={setPageDirty} onBusyChange={setPageBusy} />
                         ) : (
-                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={managesABox ? () => setPage({ kind: 'build' }) : undefined} />
+                            <PresetStoreList store={store} onOpenPreset={presetId => setPage({ kind: 'detail', presetId })} onHireTeam={teamId => setPage({ kind: 'project', teamId })} onEditTeam={teamId => setPage({ kind: 'team-form', teamId })} onNewTeam={() => setPage({ kind: 'team-form', teamId: null })} onNewCoworker={() => setPage({ kind: 'save-coworker' })} library={library} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} onNewSkill={() => setPage({ kind: 'skill-new' })} onBuildCoworker={managesABox ? () => setPage({ kind: 'build' }) : undefined} onOpenLibrary={libraryId => setPage({ kind: 'library', libraryId })} onConnectLibrary={() => setConnectOpen(true)} />
                         )}
                     </PanelSteps>
                 </div>
@@ -183,5 +194,6 @@ function pageKey(page: Page): string {
     if (page.kind === 'skill-new') return 'skill-new'
     if (page.kind === 'skill-editor') return `skill-editor-${page.skillId ?? 'new'}`
     if (page.kind === 'build') return 'build'
+    if (page.kind === 'library') return `library-${page.libraryId}`
     return 'list'
 }

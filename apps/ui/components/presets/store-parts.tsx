@@ -57,12 +57,12 @@ export function StoreCard({ onOpen, dashed, highlighted, className, children }: 
     )
 }
 
-export function StoreActionCard({ title, description, onOpen, highlighted }: { title: string; description: string; onOpen: () => void; highlighted?: boolean }) {
+export function StoreActionCard({ title, description, onOpen, highlighted, icon }: { title: string; description: string; onOpen: () => void; highlighted?: boolean; icon?: ReactNode }) {
     return (
         <StoreCard onOpen={onOpen} dashed highlighted={highlighted}>
             <div className="flex items-center gap-2.5">
                 <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-                    <PlusIcon className="size-4" />
+                    {icon ?? <PlusIcon className="size-4" />}
                 </span>
                 <div className="min-w-0 flex-1 truncate text-sm font-medium">{title}</div>
             </div>
