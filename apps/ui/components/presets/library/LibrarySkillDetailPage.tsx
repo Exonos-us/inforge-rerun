@@ -2,10 +2,12 @@
 
 import { getLibrarySkillAction } from '@/app/api/_actions/library-skill.actions'
 import type { LibrarySkillLinkView, LibrarySkillView } from '@/app/api/_services/library-skill.service'
+import type { LibrarySkillSourceView } from '@/app/api/_services/skill-library.service'
 import { guarded } from '@/components/presets/action-guard'
 import { AddLibrarySkillDialog } from '@/components/presets/library/AddLibrarySkillDialog'
 import { DeleteLibrarySkillDialog } from '@/components/presets/library/DeleteLibrarySkillDialog'
 import { LibrarySkillFiles } from '@/components/presets/library/LibrarySkillFiles'
+import { LibrarySourceBanner } from '@/components/presets/library/LibrarySourceBanner'
 import { LibrarySkillUsedBy } from '@/components/presets/library/LibrarySkillUsedBy'
 import { TagRow } from '@/components/presets/store-parts'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -18,14 +20,14 @@ import { Markdown } from '@rerun/ui/markdown'
 import { EmptyState, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@rerun/ui/primitives'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
-type Loaded = { skill: LibrarySkillView; links: LibrarySkillLinkView[]; isAdmin: boolean }
+type Loaded = { skill: LibrarySkillView; links: LibrarySkillLinkView[]; source: LibrarySkillSourceView | null; isAdmin: boolean }
 type State = { status: 'loading' } | { status: 'error'; error: string } | ({ status: 'ready' } & Loaded)
 
 async function fetchSkill(skillId: string): Promise<State> {
     const result = await guarded(() => getLibrarySkillAction({ skillId }))
     if (!result) return { status: 'error', error: 'The server did not answer. Reload the page and try again.' }
     if (!result.ok) return { status: 'error', error: result.error }
-    return { status: 'ready', skill: result.skill, links: result.links, isAdmin: result.isAdmin }
+    return { status: 'ready', skill: result.skill, links: result.links, source: result.source, isAdmin: result.isAdmin }
 }
 
 type LibrarySkillDetailPageProps = {
@@ -34,9 +36,10 @@ type LibrarySkillDetailPageProps = {
     reload: () => Promise<void>
     onEdit?: (skillId: string) => void
     onDeleted?: () => void
+    onOpenLibrary?: (libraryId: string) => void
 }
 
-export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDeleted }: LibrarySkillDetailPageProps) {
+export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDeleted, onOpenLibrary }: LibrarySkillDetailPageProps) {
     const [state, setState] = useState<State>({ status: 'loading' })
     const [dialog, setDialog] = useState<'add' | 'delete' | null>(null)
     const canAddToCoworker = useManageableCoworkers().length > 0
@@ -73,7 +76,7 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
         )
     }
 
-    const { skill, links, isAdmin } = state
+    const { skill, links, source, isAdmin } = state
     const scripts = skill.manifest.filter(entry => entry.executable)
     const liveLinks = links.filter(link => link.state !== 'removing')
 
@@ -84,20 +87,29 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
             subtitle={`Revision ${skill.revision} · updated ${relativeDate(skill.updatedAt).toLowerCase()}`}
             tags={skill.tags}
             actions={
-                isAdmin &&
-                (onEdit || onDeleted) && (
+                isAdmin && source ? (
                     <>
-                        {onEdit && (
-                            <Button size="sm" variant="outline" onClick={() => onEdit(skill.id)}>
-                                Edit
-                            </Button>
-                        )}
-                        {onDeleted && (
-                            <Button size="sm" variant="destructive" onClick={() => setDialog('delete')}>
-                                Delete
-                            </Button>
-                        )}
+                        <span className="text-xs text-muted-foreground">Edit in GitHub</span>
+                        <Button size="sm" variant="outline" disabled>
+                            Edit
+                        </Button>
                     </>
+                ) : (
+                    isAdmin &&
+                    (onEdit || onDeleted) && (
+                        <>
+                            {onEdit && (
+                                <Button size="sm" variant="outline" onClick={() => onEdit(skill.id)}>
+                                    Edit
+                                </Button>
+                            )}
+                            {onDeleted && (
+                                <Button size="sm" variant="destructive" onClick={() => setDialog('delete')}>
+                                    Delete
+                                </Button>
+                            )}
+                        </>
+                    )
                 )
             }
             footer={
@@ -109,8 +121,9 @@ export function LibrarySkillDetailPage({ skillId, onBack, reload, onEdit, onDele
             }
         >
             <AddLibrarySkillDialog open={dialog === 'add'} onOpenChange={open => setDialog(open ? 'add' : null)} skill={skill} links={links} onAdded={refresh} />
-            {onDeleted && <DeleteLibrarySkillDialog open={dialog === 'delete'} onOpenChange={open => setDialog(open ? 'delete' : null)} skill={skill} links={links} onDeleted={onDeleted} />}
+            {onDeleted && !source && <DeleteLibrarySkillDialog open={dialog === 'delete'} onOpenChange={open => setDialog(open ? 'delete' : null)} skill={skill} links={links} onDeleted={onDeleted} />}
             <div className="flex flex-col gap-3 p-4">
+                {source && <LibrarySourceBanner source={source} onOpenLibrary={onOpenLibrary} />}
                 {scripts.length > 0 && (
                     <Alert variant="warning" beam={false}>
                         <TriangleAlertIcon />

@@ -61,9 +61,7 @@ export function StoreActionCard({ title, description, onOpen, highlighted, icon 
     return (
         <StoreCard onOpen={onOpen} dashed highlighted={highlighted}>
             <div className="flex items-center gap-2.5">
-                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-                    {icon ?? <PlusIcon className="size-4" />}
-                </span>
+                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">{icon ?? <PlusIcon className="size-4" />}</span>
                 <div className="min-w-0 flex-1 truncate text-sm font-medium">{title}</div>
             </div>
             <p className="line-clamp-2 text-xs text-muted-foreground">{description}</p>

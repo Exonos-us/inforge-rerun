@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ConnectLibraryDialog } from '@/components/presets/libraries/ConnectLibraryDialog'
+import { LibraryDetailPage } from '@/components/presets/libraries/LibraryDetailPage'
 import { BuildCoworkerPage } from './library/BuildCoworkerPage'
 import type { EditorFile } from './library/editor-files'
 import { LibrarySkillDetailPage } from './library/LibrarySkillDetailPage'
@@ -148,7 +149,10 @@ export function CoworkerPresetsDialog({ open, onOpenChange }: { open: boolean; o
                                     toList()
                                     void load()
                                 }}
+                                onOpenLibrary={libraryId => setPage({ kind: 'library', libraryId })}
                             />
+                        ) : page.kind === 'library' ? (
+                            <LibraryDetailPage libraryId={page.libraryId} onBack={toList} onOpenSkill={skillId => setPage({ kind: 'skill', skillId })} reload={load} />
                         ) : page.kind === 'skill-new' ? (
                             <LibrarySkillSourcePage onBack={toList} onSeed={seed => setPage({ kind: 'skill-editor', skillId: null, seed })} />
                         ) : page.kind === 'skill-editor' ? (
