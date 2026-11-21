@@ -13,6 +13,25 @@ const RUNNERS: Record<string, () => Promise<Runner>> = {
     'suggest-agent-ideas': async () => (await import('@/trigger/suggest-agent-ideas')).suggestAgentIdeasRun,
     'sync-agent-activation': async () => (await import('@/trigger/sync-agent-activation')).syncAgentActivationRun,
     'prefill-expert-application': async () => (await import('@/trigger/prefill-expert-application')).prefillExpertApplicationRun,
+    'skill-library-sync': async () => (await import('@/trigger/skill-library-sync')).runSkillLibrarySyncTask,
+}
+
+// Mirrors the Trigger.dev queues of the tasks that need one: here they would all run in this process.
+const CONCURRENCY: Record<string, number> = { 'skill-library-sync': 2 }
+const active = new Map<string, number>()
+const waiting = new Map<string, (() => void)[]>()
+
+async function acquire(id: string): Promise<() => void> {
+    const limit = CONCURRENCY[id]
+    if (!limit) return () => {}
+    while ((active.get(id) ?? 0) >= limit) await new Promise<void>(resolve => waiting.set(id, [...(waiting.get(id) ?? []), resolve]))
+    active.set(id, (active.get(id) ?? 0) + 1)
+    return () => {
+        active.set(id, (active.get(id) ?? 1) - 1)
+        const [next, ...rest] = waiting.get(id) ?? []
+        waiting.set(id, rest)
+        next?.()
+    }
 }
 
 // A key is remembered for a day after its run started, like Trigger.dev keeps it.
@@ -39,7 +58,14 @@ function start(id: string, payload: unknown, idempotencyKey?: string): Promise<u
 
     const loader = RUNNERS[id]
     if (!loader) return Promise.reject(new Error(`No task "${id}" in this build`))
-    const output = loader().then(run => run(payload as never))
+    const output = loader().then(async run => {
+        const release = await acquire(id)
+        try {
+            return await run(payload as never)
+        } finally {
+            release()
+        }
+    })
     output.catch(error => log('error', `${id} failed`, { error: error instanceof Error ? error.message : String(error) }))
     if (key) runs.set(key, { output, startedAt: now })
     return output
@@ -69,6 +95,8 @@ export async function globalIdempotencyKey(key: string): Promise<string> {
 const SCHEDULES: { pattern: string; run: () => Promise<unknown> }[] = [
     { pattern: '0 3 * * *', run: async () => (await import('@/trigger/purge-anonymous-users')).purgeAnonymous({}) },
     { pattern: '40 3 * * *', run: async () => (await import('@/trigger/purge-web-search-cache')).purgeWebSearchCache() },
+    { pattern: '*/15 * * * *', run: async () => (await import('@/trigger/library-skill-sync')).runLibrarySkillSync() },
+    { pattern: '7-59/15 * * * *', run: async () => (await import('@/trigger/skill-library-sync')).runSkillLibrarySchedule() },
 ]
 
 const started = globalThis as { rerunSchedulesStarted?: boolean }
