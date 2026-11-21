@@ -38,6 +38,7 @@ const TRANSIENT = new Set(['rate_limited', 'unavailable'])
 const LIBRARY_COLUMNS = ['id', 'workspace_id', 'connection_id', 'repo_owner', 'repo_name', 'branch', 'synced_sha', 'pending_sha', 'pending_adoptions', 'skipped_paths', 'created_by'] as const
 
 const ABANDONED = { code: 'unavailable', message: 'The sync stopped before it finished. The next one tries again.' }
+const SUPERSEDED = { code: 'unavailable', message: 'Another sync took over.' }
 const NOT_STARTED = { code: 'unavailable', message: 'The sync could not be started. The next one tries again.' }
 
 export function isClaimFresh(syncingSince: string | null, now = Date.now()): boolean {
@@ -163,6 +164,12 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
     const { data: library } = await selectMaybeSingle(supabase, 'skill_libraries', LIBRARY_COLUMNS, { id: libraryId })
     if (!library || !sync) {
         await releaseClaim(supabase, libraryId, syncId)
+        return 'failed'
+    }
+
+    const { data: refreshed } = await supabase.from('skill_libraries').update<LibraryUpdate>({ syncing_since: new Date().toISOString() }).eq('id', libraryId).eq('syncing_run_id', syncId).select('id')
+    if (!refreshed?.length) {
+        await closeOpenSyncAsFailed(syncId, SUPERSEDED)
         return 'failed'
     }
 

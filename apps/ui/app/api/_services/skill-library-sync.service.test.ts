@@ -169,6 +169,21 @@ describe('runLibrarySync', () => {
         expect(libraryUpdates()).toContainEqual(expect.objectContaining({ name: 'Acme skills', description: 'The team library' }))
     })
 
+    it('refreshes its claim before touching GitHub, so queue time does not count against it', async () => {
+        await runLibrarySync('lib-1', 'sync-1')
+
+        const refresh = db.writes('skill_libraries').find(write => 'syncing_since' in (write.payload as object) && !('syncing_run_id' in (write.payload as object)) && (write.payload as Record<string, unknown>).syncing_since)
+        expect(refresh?.filters).toContainEqual(expect.objectContaining({ method: 'eq', args: ['syncing_run_id', 'sync-1'] }))
+    })
+
+    it('exits without touching GitHub when another sync took over its claim', async () => {
+        claimRows = []
+
+        await expect(runLibrarySync('lib-1', 'sync-1')).resolves.toBe('failed')
+        expect(withGithub).not.toHaveBeenCalled()
+        expect(syncRowClose()?.payload).toMatchObject({ outcome: 'failed', error: { code: 'unavailable', message: 'Another sync took over.' } })
+    })
+
     it('skips a folder whose name is taken and keeps the library ok', async () => {
         vi.mocked(publishLibrarySkillRevision).mockResolvedValue({ ok: false, error: 'taken', code: 'name_taken' })
 

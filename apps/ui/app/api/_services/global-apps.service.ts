@@ -505,11 +505,18 @@ export async function deleteGlobalConnection(params: { workspaceId: number; conn
             console.warn(`[global-apps] could not delete Composio account ${row.composio_account_id}:`, err instanceof Error ? err.message : err)
         })
     }
-    await supabase
+    const { error: librariesError } = await supabase
         .from('skill_libraries')
-        .update<Database['public']['Tables']['skill_libraries']['Update']>({ status: 'error', status_detail: { code: 'connection_removed', message: 'The GitHub account this library used was removed.' }, updated_at: new Date().toISOString() })
+        .update<Database['public']['Tables']['skill_libraries']['Update']>({
+            status: 'error',
+            status_detail: { code: 'connection_removed', message: 'The GitHub account this library used was removed.' },
+            syncing_since: null,
+            syncing_run_id: null,
+            updated_at: new Date().toISOString(),
+        })
         .eq('connection_id', row.id)
         .eq('workspace_id', params.workspaceId)
+    if (librariesError) warnings.push('Libraries using this account could not be marked.')
     await supabase.from('global_app_connections').delete().eq('id', row.id)
     return { warnings }
 }

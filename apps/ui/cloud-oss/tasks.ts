@@ -18,6 +18,7 @@ const RUNNERS: Record<string, () => Promise<Runner>> = {
 
 // Mirrors the Trigger.dev queues of the tasks that need one: here they would all run in this process.
 const CONCURRENCY: Record<string, number> = { 'skill-library-sync': 2 }
+const RUN_TIMEOUT_MS: Record<string, number> = { 'skill-library-sync': 600_000 }
 const active = new Map<string, number>()
 const waiting = new Map<string, (() => void)[]>()
 
@@ -31,6 +32,24 @@ async function acquire(id: string): Promise<() => void> {
         const [next, ...rest] = waiting.get(id) ?? []
         waiting.set(id, rest)
         next?.()
+    }
+}
+
+// A hung run would hold its slot forever here: Trigger.dev's maxDuration does not exist.
+async function runWithinTimeout(id: string, work: Promise<unknown>): Promise<unknown> {
+    const timeoutMs = RUN_TIMEOUT_MS[id]
+    if (!timeoutMs) return work
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            log('warn', `${id} exceeded ${timeoutMs / 1000}s, its slot is released`)
+            reject(new Error(`${id} timed out`))
+        }, timeoutMs)
+    })
+    try {
+        return await Promise.race([work, timedOut])
+    } finally {
+        clearTimeout(timer)
     }
 }
 
@@ -61,7 +80,7 @@ function start(id: string, payload: unknown, idempotencyKey?: string): Promise<u
     const output = loader().then(async run => {
         const release = await acquire(id)
         try {
-            return await run(payload as never)
+            return await runWithinTimeout(id, run(payload as never))
         } finally {
             release()
         }
