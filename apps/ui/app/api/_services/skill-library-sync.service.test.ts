@@ -8,7 +8,7 @@ import type { GithubLibraryClient } from '@/lib/skill-libraries/github'
 import { withGithub } from './github-library-access'
 import { detachLibrarySkills, publishLibrarySkillRevision, touchLibrarySkillSource } from './library-skill.service'
 import { syncLibrarySkill } from './library-skill-sync.service'
-import { claimLibrarySync, CLAIM_STALE_MS, effectiveSyncOutcome, runLibrarySync, syncDueLibraries } from './skill-library-sync.service'
+import { claimLibrarySync, CLAIM_STALE_MS, effectiveSyncOutcome, runLibrarySync, startLibrarySync, syncDueLibraries } from './skill-library-sync.service'
 
 vi.mock('@rerun/cloud/tasks', async importOriginal => ({ ...(await importOriginal<object>()), triggerTask: vi.fn() }))
 vi.mock('@/supabase/serviceRole', () => ({ createServiceRoleClient: vi.fn() }))
@@ -45,12 +45,16 @@ let syncTrigger: string
 let existingSkills: { id: string; name: string; source_path: string; source_hash: string | null; revision: number; tags: string[] }[]
 let adoptionTarget: { id: string; revision: number; tags: string[] } | null
 let historyBeyondKept: { id: string }[]
+let syncInsertError: { message: string } | null
+let failingClaimOf: string | null
 let db: FakeSupabase
 let github: { resolveCommit: ReturnType<typeof vi.fn>; downloadTarball: ReturnType<typeof vi.fn> }
 
 const filterValue = (calls: readonly SupabaseCall[], method: string, column: string) => calls.find(call => call.method === method && call.args[0] === column)?.args[1]
 const snapshotWith = (overrides: Partial<RepoLibrarySnapshot> = {}): RepoLibrarySnapshot => ({ manifestText: MANIFEST, skills: [{ path: 'skills/weekly-status', files: skillFiles }], problems: [], coworkers: 0, teams: 0, ...overrides })
 const libraryUpdates = () => db.writes('skill_libraries').filter(write => write.method === 'update').map(write => write.payload as Record<string, unknown>)
+const releaseOf = (syncId: string) =>
+    db.writes('skill_libraries').find(write => (write.payload as Record<string, unknown>).syncing_since === null && write.filters.some(call => call.method === 'eq' && call.args[0] === 'syncing_run_id' && call.args[1] === syncId))
 const syncRowClose = () => db.writes('skill_library_syncs').find(write => write.method === 'update' && (write.payload as Record<string, unknown>).stage === 'done')
 
 beforeEach(() => {
@@ -75,12 +79,16 @@ beforeEach(() => {
     existingSkills = []
     adoptionTarget = null
     historyBeyondKept = []
+    syncInsertError = null
+    failingClaimOf = null
     db = fakeSupabase((table, calls) => {
         const write = writeMethodOf(calls)
         if (table === 'skill_libraries') {
+            if (write === 'update' && failingClaimOf && filterValue(calls, 'eq', 'id') === failingClaimOf) throw new Error('database down')
             if (write === 'update') return calls.some(call => call.method === 'select') ? { data: claimRows } : undefined
             return calls.some(call => call.method === 'maybeSingle') ? { data: library } : { data: libraries }
         }
+        if (table === 'skill_library_syncs' && write === 'insert') return { error: syncInsertError }
         if (table === 'skill_library_syncs' && !write) {
             if (calls.some(call => call.method === 'range')) return { data: historyBeyondKept }
             return { data: { trigger: syncTrigger } }
@@ -114,6 +122,14 @@ describe('claimLibrarySync', () => {
 
         await expect(claimLibrarySync('lib-1', 'manual')).resolves.toEqual({ claimed: false, syncId: 'sync-held' })
         expect(db.writes('skill_library_syncs')).toEqual([])
+    })
+
+    it('releases its claim when the sync row cannot be written', async () => {
+        syncInsertError = { message: 'insert failed' }
+
+        await expect(claimLibrarySync('lib-1', 'manual')).resolves.toEqual({ claimed: false, syncId: null })
+        const claimedWith = (db.writes('skill_libraries')[0].payload as { syncing_run_id: string }).syncing_run_id
+        expect(releaseOf(claimedWith)).toBeDefined()
     })
 
     it('closes the abandoned sync row when it takes over a stale claim', async () => {
@@ -234,6 +250,64 @@ describe('runLibrarySync', () => {
         expect(syncRowClose()?.payload).toMatchObject({ outcome: 'failed', sha: 'sha-new', commit_message: 'Add weekly status', error: expect.objectContaining({ code: 'too_large' }) })
     })
 
+    it('marks the library in error when a step fails for a reason of ours', async () => {
+        existingSkills = [{ id: 'skill-old', name: 'Old one', source_path: 'skills/old-one', source_hash: 'h', revision: 2, tags: [] }]
+        vi.mocked(detachLibrarySkills).mockRejectedValue(new Error('detach write failed'))
+
+        await expect(runLibrarySync('lib-1', 'sync-1')).resolves.toBe('failed')
+        expect(libraryUpdates()).toContainEqual(expect.objectContaining({ status: 'error', status_detail: { code: 'sync_failed', message: 'detach write failed' } }))
+    })
+
+    it('marks the library in error when publishing throws', async () => {
+        vi.mocked(publishLibrarySkillRevision).mockRejectedValue(new TypeError('boom'))
+
+        await expect(runLibrarySync('lib-1', 'sync-1')).resolves.toBe('failed')
+        expect(libraryUpdates()).toContainEqual(expect.objectContaining({ status: 'error', status_detail: expect.objectContaining({ code: 'sync_failed' }) }))
+    })
+
+    it('writes the library state only while it still holds the claim', async () => {
+        await runLibrarySync('lib-1', 'sync-1')
+
+        const stateWrites = db.writes('skill_libraries').filter(write => !('syncing_since' in (write.payload as object)))
+        expect(stateWrites.length).toBeGreaterThanOrEqual(2)
+        for (const write of stateWrites) expect(write.filters).toContainEqual(expect.objectContaining({ method: 'eq', args: ['syncing_run_id', 'sync-1'] }))
+    })
+
+    it('writes the error status only while it still holds the claim', async () => {
+        vi.mocked(readLibraryTarball).mockRejectedValue(new LibraryError('invalid_library', 'not a tarball'))
+
+        await runLibrarySync('lib-1', 'sync-1')
+
+        const errorWrite = db.writes('skill_libraries').find(write => (write.payload as Record<string, unknown>).status === 'error')
+        expect(errorWrite?.filters).toContainEqual(expect.objectContaining({ method: 'eq', args: ['syncing_run_id', 'sync-1'] }))
+    })
+
+    it('releases its claim when the library or its sync row is gone', async () => {
+        library = null as unknown as LibraryRow
+
+        await expect(runLibrarySync('lib-1', 'sync-1')).resolves.toBe('failed')
+        expect(releaseOf('sync-1')).toBeDefined()
+        expect(withGithub).not.toHaveBeenCalled()
+    })
+
+    it('warns and carries on when pushing a skill to its coworkers fails', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.mocked(syncLibrarySkill).mockRejectedValue(new Error('engine asleep'))
+
+        await expect(runLibrarySync('lib-1', 'sync-1')).resolves.toBe('published')
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('skill-new'), 'engine asleep')
+        warn.mockRestore()
+    })
+
+    it('skips a folder whose chosen adoption target is no longer available', async () => {
+        library.pending_adoptions = { 'skills/weekly-status': 'skill-9' }
+        adoptionTarget = null
+
+        await expect(runLibrarySync('lib-1', 'sync-1')).resolves.toBe('partial')
+        expect(publishLibrarySkillRevision).not.toHaveBeenCalled()
+        expect(syncRowClose()?.payload).toMatchObject({ summary: { added: [], skipped: [{ path: 'skills/weekly-status', reason: 'adoption_unavailable' }] } })
+    })
+
     it('releases only its own claim', async () => {
         await runLibrarySync('lib-1', 'sync-1')
 
@@ -292,7 +366,37 @@ describe('runLibrarySync', () => {
     })
 })
 
+describe('startLibrarySync', () => {
+    it('closes the sync row and releases the claim when the task cannot be triggered', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.mocked(triggerTask).mockRejectedValue(new Error('trigger down'))
+
+        const result = await startLibrarySync('lib-1', 'manual')
+
+        expect(result.started).toBe(false)
+        const close = db.writes('skill_library_syncs').find(write => write.method === 'update')
+        expect(close?.payload).toMatchObject({ stage: 'done', outcome: 'failed', error: expect.objectContaining({ code: 'unavailable' }) })
+        expect(close?.filters).toContainEqual(expect.objectContaining({ method: 'eq', args: ['id', result.syncId] }))
+        expect(releaseOf(result.syncId!)).toBeDefined()
+        warn.mockRestore()
+    })
+})
+
 describe('syncDueLibraries', () => {
+    it('carries on with the next library when one fails to start', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        libraries = [
+            { ...library, id: 'lib-bad' },
+            { ...library, id: 'lib-1' },
+        ]
+        failingClaimOf = 'lib-bad'
+
+        await expect(syncDueLibraries()).resolves.toEqual({ libraries: 2, started: 1 })
+        expect(triggerTask).toHaveBeenCalledTimes(1)
+        expect(triggerTask).toHaveBeenCalledWith('skill-library-sync', expect.objectContaining({ libraryId: 'lib-1' }), expect.anything())
+        warn.mockRestore()
+    })
+
     it('starts one task per claimed library with a connection', async () => {
         libraries = [
             { ...library, id: 'lib-1' },

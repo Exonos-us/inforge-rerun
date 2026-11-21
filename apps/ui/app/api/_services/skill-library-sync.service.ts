@@ -30,13 +30,15 @@ const HISTORY_KEPT = 50
 const PRUNED_PER_RUN = 100
 
 // Errors that say nothing about the library: the next scheduled run simply tries again. Only the
-// GitHub client and libraryErrorOf produce 'unavailable'; repo-archive throws its own codes, so a
-// broken library is never retried silently.
+// GitHub client raises 'unavailable' (network failures, 5xx answers); repo-archive throws its own
+// codes and libraryErrorOf reads any untyped error as 'sync_failed', so a broken library or a fault
+// of ours always shows on the library instead of being retried silently.
 const TRANSIENT = new Set(['rate_limited', 'unavailable'])
 
 const LIBRARY_COLUMNS = ['id', 'workspace_id', 'connection_id', 'repo_owner', 'repo_name', 'branch', 'synced_sha', 'pending_sha', 'pending_adoptions', 'skipped_paths', 'created_by'] as const
 
 const ABANDONED = { code: 'unavailable', message: 'The sync stopped before it finished. The next one tries again.' }
+const NOT_STARTED = { code: 'unavailable', message: 'The sync could not be started. The next one tries again.' }
 
 export function isClaimFresh(syncingSince: string | null, now = Date.now()): boolean {
     return !!syncingSince && now - new Date(syncingSince).getTime() < CLAIM_STALE_MS
@@ -59,16 +61,28 @@ export async function claimLibrarySync(libraryId: string, trigger: SyncTrigger):
         return { claimed: false, syncId: holder?.syncing_run_id ?? null }
     }
     if (before?.syncing_run_id) await closeAbandonedSync(before.syncing_run_id)
-    await supabase.from('skill_library_syncs').insert<SyncInsert>({ id: syncId, library_id: libraryId, trigger, stage: 'queued' })
+    const { error } = await supabase.from('skill_library_syncs').insert<SyncInsert>({ id: syncId, library_id: libraryId, trigger, stage: 'queued' })
+    if (error) {
+        await releaseClaim(supabase, libraryId, syncId)
+        return { claimed: false, syncId: null }
+    }
     return { claimed: true, syncId }
 }
 
-export async function closeAbandonedSync(syncId: string): Promise<void> {
+async function releaseClaim(supabase: SupabaseClient<Database>, libraryId: string, syncId: string): Promise<void> {
+    await supabase.from('skill_libraries').update<LibraryUpdate>({ syncing_since: null, syncing_run_id: null }).eq('id', libraryId).eq('syncing_run_id', syncId)
+}
+
+async function closeOpenSyncAsFailed(syncId: string, error: { code: string; message: string }): Promise<void> {
     await createServiceRoleClient()
         .from('skill_library_syncs')
-        .update<SyncUpdate>({ stage: 'done', outcome: 'failed', error: ABANDONED, finished_at: new Date().toISOString() })
+        .update<SyncUpdate>({ stage: 'done', outcome: 'failed', error, finished_at: new Date().toISOString() })
         .eq('id', syncId)
         .is('outcome', null)
+}
+
+export async function closeAbandonedSync(syncId: string): Promise<void> {
+    await closeOpenSyncAsFailed(syncId, ABANDONED)
 }
 
 // A row nobody will ever close (its run died) reads as failed once its claim would be stale, so a
@@ -89,7 +103,10 @@ function skillNameOf(files: SkillFile[], fallback: string): string {
 type LibraryRow = { id: string; workspace_id: number; created_by: string | null }
 type PublishingStep = Extract<LibrarySyncStep, { kind: 'create' | 'adopt' | 'update' }>
 
-async function publishTarget(supabase: SupabaseClient<Database>, library: LibraryRow, step: PublishingStep): Promise<{ skillId: string | null; currentRevision: number; tags: string[] }> {
+type PublishTarget = { skillId: string | null; currentRevision: number; tags: string[] }
+
+// Null when the skill the admin chose to replace is gone, deleting, or now belongs to a library.
+async function publishTarget(supabase: SupabaseClient<Database>, library: LibraryRow, step: PublishingStep): Promise<PublishTarget | null> {
     if (step.kind === 'update') return { skillId: step.skillId, currentRevision: step.currentRevision, tags: step.tags }
     if (step.kind === 'adopt') {
         const { data: target } = await selectMaybeSingle(supabase, 'library_skills', ['id', 'revision', 'tags'] as const, {
@@ -98,7 +115,7 @@ async function publishTarget(supabase: SupabaseClient<Database>, library: Librar
             source_library_id: { isNull: true },
             deleting_at: { isNull: true },
         })
-        if (target) return { skillId: target.id, currentRevision: target.revision, tags: stringsOf(target.tags) }
+        return target ? { skillId: target.id, currentRevision: target.revision, tags: stringsOf(target.tags) } : null
     }
     return { skillId: null, currentRevision: 0, tags: [] }
 }
@@ -117,6 +134,10 @@ async function applyPlan(supabase: SupabaseClient<Database>, library: LibraryRow
             summary.detached.push(step.path)
         } else {
             const target = await publishTarget(supabase, library, step)
+            if (!target) {
+                summary.skipped.push({ path: step.path, reason: 'adoption_unavailable' })
+                continue
+            }
             const result = await publishLibrarySkillRevision(supabase, {
                 workspaceId: library.workspace_id,
                 userId: library.created_by,
@@ -140,7 +161,10 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
     const setStage = (stage: SyncStage) => supabase.from('skill_library_syncs').update<SyncUpdate>({ stage }).eq('id', syncId)
     const { data: sync } = await selectMaybeSingle(supabase, 'skill_library_syncs', ['trigger'] as const, { id: syncId })
     const { data: library } = await selectMaybeSingle(supabase, 'skill_libraries', LIBRARY_COLUMNS, { id: libraryId })
-    if (!library || !sync) return 'failed'
+    if (!library || !sync) {
+        await releaseClaim(supabase, libraryId, syncId)
+        return 'failed'
+    }
 
     const summary: SyncSummary = { added: [], updated: [], detached: [], skipped: [] }
     let outcome: SyncOutcome = 'failed'
@@ -195,9 +219,15 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
             await setStage('publishing')
             const changed = await applyPlan(supabase, library, steps, commit.sha, summary)
             await setStage('updating')
-            for (const skillId of changed) await syncLibrarySkill(skillId).catch(() => undefined)
+            for (const skillId of changed) {
+                await syncLibrarySkill(skillId).catch(err => console.warn(`[skill-library-sync] pushing skill ${skillId} failed:`, err instanceof Error ? err.message : String(err)))
+            }
 
-            await supabase.from('skill_libraries').update<LibraryUpdate>({ name: manifest.manifest.name, description: manifest.manifest.description }).eq('id', libraryId)
+            await supabase
+                .from('skill_libraries')
+                .update<LibraryUpdate>({ name: manifest.manifest.name, description: manifest.manifest.description })
+                .eq('id', libraryId)
+                .eq('syncing_run_id', syncId)
             outcome = summary.skipped.length > 0 ? 'partial' : changed.length > 0 || summary.detached.length > 0 ? 'published' : 'unchanged'
         }
 
@@ -206,6 +236,7 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
             .from('skill_libraries')
             .update<LibraryUpdate>({ synced_sha: commit.sha, synced_at: now, status: 'ok', status_detail: null, pending_sha: null, pending_adoptions: null, updated_at: now })
             .eq('id', libraryId)
+            .eq('syncing_run_id', syncId)
     } catch (err) {
         failure = libraryErrorOf(err)
         outcome = 'failed'
@@ -214,6 +245,7 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
                 .from('skill_libraries')
                 .update<LibraryUpdate>({ status: 'error', status_detail: { code: failure.code, message: failure.message }, updated_at: new Date().toISOString() })
                 .eq('id', libraryId)
+                .eq('syncing_run_id', syncId)
         }
     } finally {
         await supabase
@@ -228,7 +260,7 @@ export async function runLibrarySync(libraryId: string, syncId: string): Promise
                 finished_at: new Date().toISOString(),
             })
             .eq('id', syncId)
-        await supabase.from('skill_libraries').update<LibraryUpdate>({ syncing_since: null, syncing_run_id: null }).eq('id', libraryId).eq('syncing_run_id', syncId)
+        await releaseClaim(supabase, libraryId, syncId)
         await pruneHistory(supabase, libraryId)
     }
     return outcome
@@ -243,7 +275,14 @@ async function pruneHistory(supabase: SupabaseClient<Database>, libraryId: strin
 export async function startLibrarySync(libraryId: string, trigger: SyncTrigger): Promise<{ syncId: string | null; started: boolean }> {
     const claim = await claimLibrarySync(libraryId, trigger)
     if (!claim.claimed || !claim.syncId) return { syncId: claim.syncId, started: false }
-    await triggerTask('skill-library-sync', { libraryId, syncId: claim.syncId }, { idempotencyKey: claim.syncId })
+    try {
+        await triggerTask('skill-library-sync', { libraryId, syncId: claim.syncId }, { idempotencyKey: claim.syncId })
+    } catch (err) {
+        console.warn(`[skill-library-sync] could not start the sync of library ${libraryId}:`, err instanceof Error ? err.message : String(err))
+        await closeOpenSyncAsFailed(claim.syncId, NOT_STARTED)
+        await releaseClaim(createServiceRoleClient(), libraryId, claim.syncId)
+        return { syncId: claim.syncId, started: false }
+    }
     return { syncId: claim.syncId, started: true }
 }
 
@@ -253,7 +292,11 @@ export async function syncDueLibraries(): Promise<{ libraries: number; started: 
     let started = 0
     for (const library of data ?? []) {
         if (!library.connection_id) continue
-        if ((await startLibrarySync(library.id, 'schedule')).started) started += 1
+        try {
+            if ((await startLibrarySync(library.id, 'schedule')).started) started += 1
+        } catch (err) {
+            console.warn(`[skill-library-sync] scheduling library ${library.id} failed:`, err instanceof Error ? err.message : String(err))
+        }
     }
     return { libraries: data?.length ?? 0, started }
 }

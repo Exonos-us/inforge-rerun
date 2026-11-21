@@ -10,6 +10,7 @@ export type LibraryErrorCode =
     | 'unsupported_account'
     | 'branch_missing'
     | 'invalid_library'
+    | 'sync_failed'
 
 export class LibraryError extends Error {
     constructor(
@@ -21,7 +22,8 @@ export class LibraryError extends Error {
     }
 }
 
+// An error nobody typed is a fault of ours, not GitHub being down: it is not retried silently.
 export function libraryErrorOf(err: unknown): LibraryError {
     if (err instanceof LibraryError) return err
-    return new LibraryError('unavailable', err instanceof Error ? err.message : 'The library could not be synced')
+    return new LibraryError('sync_failed', err instanceof Error ? err.message : 'The library could not be synced')
 }
