@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Company Skill Library</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column with a sticky section index on wide screens; reference tables for states and roles. */
+:root {
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --fg: #1b2026;
+  --muted: #5b6672;
+  --line: #dde2e7;
+  --accent: #0f7a63;
+  --accent-soft: #e3f3ee;
+  --warn: #a35c00;
+  --warn-soft: #fdf1e1;
+  --bad: #b3261e;
+  --bad-soft: #fbe9e7;
+  --off: #5b6672;
+  --off-soft: #eceff2;
+  --code-bg: #eef1f4;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111418; --surface: #181c21; --fg: #e6e9ed; --muted: #9aa5b1; --line: #2a3038;
+    --accent: #4cc7a5; --accent-soft: #15302a; --warn: #f0a548; --warn-soft: #33261a;
+    --bad: #f08a80; --bad-soft: #3a1f1d; --off: #9aa5b1; --off-soft: #252b32; --code-bg: #20262d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111418; --surface: #181c21; --fg: #e6e9ed; --muted: #9aa5b1; --line: #2a3038;
+  --accent: #4cc7a5; --accent-soft: #15302a; --warn: #f0a548; --warn-soft: #33261a;
+  --bad: #f08a80; --bad-soft: #3a1f1d; --off: #9aa5b1; --off-soft: #252b32; --code-bg: #20262d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0;
+  background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 64px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; } nav.index { display: none; } }
+nav.index { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+nav.index a { color: var(--muted); text-decoration: none; padding: 2px 0; }
+nav.index a:hover, nav.index a:focus-visible { color: var(--accent); }
+nav.index .label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+main { min-width: 0; max-width: 720px; display: flex; flex-direction: column; gap: 56px; }
+header.top { display: flex; flex-direction: column; gap: 12px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: .04em; }
+h1 { font-family: var(--display); font-weight: 600; font-size: clamp(30px, 5vw, 42px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 24px; line-height: 1.2; margin: 0 0 12px; text-wrap: balance; }
+h3 { font-size: 16px; font-weight: 600; margin: 20px 0 6px; }
+p { margin: 0 0 12px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 62ch; }
+section { display: flex; flex-direction: column; scroll-margin-top: 24px; }
+code, kbd, .path { font-family: var(--mono); font-size: .88em; background: var(--code-bg); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.ui { font-weight: 600; }
+.note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; font-size: 15px; }
+.note.info { border-color: var(--accent); background: var(--accent-soft); }
+.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 8px 0 16px; }
+@media (max-width: 620px) { .flow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.flow div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.flow b { font-family: var(--mono); font-size: 12px; color: var(--accent); font-weight: 500; }
+.tree { font-family: var(--mono); font-size: 13.5px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; white-space: pre; line-height: 1.7; margin: 4px 0 16px; }
+.tree .dim { color: var(--muted); }
+.table-scroll { overflow-x: auto; margin: 4px 0 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td.yes { color: var(--accent); font-weight: 600; }
+td.no { color: var(--muted); }
+.badge { display: inline-block; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.b-ok { color: var(--accent); background: var(--accent-soft); }
+.b-warn { color: var(--warn); background: var(--warn-soft); }
+.b-bad { color: var(--bad); background: var(--bad-soft); }
+.b-off { color: var(--off); background: var(--off-soft); }
+pre.cmd { font-family: var(--mono); font-size: 13.5px; background: var(--code-bg); border-radius: 8px; padding: 12px 16px; overflow-x: auto; margin: 4px 0 14px; }
+.foot { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="index" aria-label="Sections">
+    <span class="label">On this page</span>
+    <a href="#what">What it is</a>
+    <a href="#who">Who can do what</a>
+    <a href="#publish">Publish a skill</a>
+    <a href="#edit">Edit and sync</a>
+    <a href="#add">Give it to coworkers</a>
+    <a href="#build">Build a coworker</a>
+    <a href="#panel">On a coworker</a>
+    <a href="#states">Sync states</a>
+    <a href="#delete">Unlink and delete</a>
+    <a href="#copies">Copies and templates</a>
+    <a href="#trouble">Troubleshooting</a>
+    <a href="#local">Try it locally</a>
+  </nav>
+
+  <main>
+    <header class="top">
+      <span class="eyebrow">Coworkers Store · Skills</span>
+      <h1>Company Skill Library</h1>
+      <p class="lede">Write a skill once, give it to many coworkers, and every coworker gets your next edit. A skill is a whole folder: instructions, scripts, templates and images.</p>
+    </header>
+
+    <section id="what">
+      <h2>What it is</h2>
+      <p>The Coworkers Store now holds three things: teams, coworkers and <span class="ui">skills</span>. Open it from the workspace menu: <span class="ui">My workspace → Coworkers Store</span>, then pick <span class="ui">Skills</span> in the toggle at the top or search by name.</p>
+      <p>A company skill is a folder with a <code>SKILL.md</code> at its root. Anything else in the folder travels with it:</p>
+      <div class="tree"><span class="dim">weekly-status/</span>
+├── SKILL.md            <span class="dim">name, when to use it, and the instructions</span>
+├── scripts/
+│   └── pull_tracker.py <span class="dim">runnable: the coworker can execute it</span>
+├── templates/
+│   └── status.html
+└── assets/logo.png     <span class="dim">binary files are kept byte for byte</span></div>
+      <p>Coworkers that use a skill are <span class="ui">linked</span> to it. Each time an admin saves the skill, it becomes a new revision, and every linked coworker receives it.</p>
+      <div class="flow" role="list">
+        <div role="listitem"><b>publish</b>An admin saves revision 1 in the store.</div>
+        <div role="listitem"><b>link</b>The skill is added to coworkers, or a coworker is hired with it.</div>
+        <div role="listitem"><b>sync</b>The folder lands on each coworker's machine.</div>
+        <div role="listitem"><b>edit</b>Revision 2 reaches every linked coworker.</div>
+      </div>
+    </section>
+
+    <section id="who">
+      <h2>Who can do what</h2>
+      <p>Everyone in the workspace can browse the library. Changing a skill is for admins. Giving a skill to a coworker needs the right to manage that coworker's Box.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Action</th><th>Admin</th><th>Member who manages the Box</th><th>Other members</th></tr></thead>
+          <tbody>
+            <tr><td>Browse skills, read files and instructions</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+            <tr><td>Publish, edit, delete a skill</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+            <tr><td>Sync now</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+            <tr><td>Add a skill to a coworker</td><td class="yes">Yes</td><td class="yes">In their Boxes</td><td class="no">No</td></tr>
+            <tr><td>Unlink a skill from a coworker</td><td class="yes">Yes</td><td class="yes">In their Boxes</td><td class="no">No</td></tr>
+            <tr><td>Build a coworker from scratch</td><td class="yes">Yes</td><td class="yes">In their Boxes</td><td class="no">No</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Buttons a person can't use are hidden or disabled with the reason shown, and the server checks the same rules.</p>
+    </section>
+
+    <section id="publish">
+      <h2>Publish a skill</h2>
+      <p>In the store, click the <span class="ui">New skill</span> card. Choose where the skill comes from:</p>
+      <ul>
+        <li><span class="ui">From a coworker</span>: pick a coworker you manage, then one of its own skills. App skills and sealed coworkers can't be copied.</li>
+        <li><span class="ui">Upload</span>: a folder or a <code>.zip</code>. A single top folder in the zip is unwrapped for you.</li>
+        <li><span class="ui">Write it here</span>: start from an empty <code>SKILL.md</code>.</li>
+      </ul>
+      <p>The editor opens with two tabs.</p>
+      <h3>Details</h3>
+      <ul>
+        <li><span class="ui">Name</span>: how coworkers and people see the skill. Names are unique in the workspace.</li>
+        <li><span class="ui">When to use it</span>: the description a coworker reads to decide when the skill applies. Required.</li>
+        <li><span class="ui">Tags</span>: an area (Engineering, Sales, Ops…) and free tags for the store. Tags never go into <code>SKILL.md</code>.</li>
+      </ul>
+      <h3>Files</h3>
+      <ul>
+        <li>The file tree sits beside the editing pane, or above it on a phone. Text files are edited in place; a binary file shows its size and a <span class="ui">Replace</span> button.</li>
+        <li><span class="ui">+ File</span> adds a file, <span class="ui">Upload</span> adds files or a folder. Each file has <span class="ui">Rename</span>, <span class="ui">Remove</span> and a <span class="ui">Runnable</span> switch.</li>
+        <li>Turn <span class="ui">Runnable</span> on for scripts the coworker should execute. They show a <span class="badge b-warn">runs</span> badge, and the skill page warns that it runs scripts on every coworker that uses it.</li>
+        <li><code>SKILL.md</code> can't be renamed or removed, and it must contain instructions below its frontmatter.</li>
+      </ul>
+      <p>The footer reads like <span class="ui">Publishing revision 1 · 1 script · 154 B of 50 MB</span>. <span class="ui">Publish</span> stays disabled until the skill has a name, a description and instructions, and while the folder is over 50 MB.</p>
+      <p class="note info">Leaving the editor with unsaved changes asks <span class="ui">Discard your changes?</span>. That covers Back, Cancel, the close button, Escape, and swiping the sheet down on a phone.</p>
+    </section>
+
+    <section id="edit">
+      <h2>Edit and sync</h2>
+      <p>Open a skill from the store and click <span class="ui">Edit</span>. The footer tells you who you're about to update: <span class="ui">Saving revision 3 updates 12 coworkers</span>. Saving pushes the new revision to every linked coworker right away.</p>
+      <p>If someone else saved the skill while you were editing, your save is refused with a message, and your edits stay on screen so you can copy them over.</p>
+      <p>Coworkers whose machine was off catch up on their own: every 15 minutes the app retries everything still pending. To retry now, open the skill's <span class="ui">Used by</span> tab and click <span class="ui">Sync now</span> (admins).</p>
+    </section>
+
+    <section id="add">
+      <h2>Give it to coworkers</h2>
+      <p>On a skill's page, click <span class="ui">Add to a coworker…</span>. The list shows the coworkers you manage, searchable by coworker or Box name.</p>
+      <ul>
+        <li>Coworkers that already have the skill show <span class="ui">Already has it</span> and sit at the bottom.</li>
+        <li>If the skill runs scripts, a warning names them and the coworkers you picked.</li>
+        <li>Confirm with <span class="ui">Add to N coworkers</span>. If a coworker's machine is off, the message says so; it gets the skill as soon as the machine answers.</li>
+      </ul>
+      <p>You can also link company skills to a <span class="ui">store coworker</span>: open it in the store, find <span class="ui">Company skills</span> and click <span class="ui">Change skills</span>. Everyone hired from it afterwards is linked to those skills.</p>
+    </section>
+
+    <section id="build">
+      <h2>Build a coworker from scratch</h2>
+      <p>In the store, click <span class="ui">Build from scratch</span>. One page, four steps:</p>
+      <ol>
+        <li><span class="ui">Who it is</span>: name, role, and an optional personality.</li>
+        <li><span class="ui">Company skills</span>: tick the skills it should have. Each one is linked, so later edits reach this coworker too.</li>
+        <li><span class="ui">Connectors</span>: the apps it should use. It asks for each app's keys on its own card.</li>
+        <li><span class="ui">Where it works</span>: the Box, from those you manage. Turn on <span class="ui">Also save to the store</span> to hire it again later.</li>
+      </ol>
+      <p>Click <span class="ui">Hire &lt;name&gt;</span>. The coworker appears on the board with its skills. If the hire fails, every field you filled is kept.</p>
+    </section>
+
+    <section id="panel">
+      <h2>On a coworker</h2>
+      <p>Open a coworker's <span class="ui">Skills</span> panel. Company skills carry a <span class="badge b-ok">Company</span> badge and the line <span class="ui">Company skill · read-only</span>.</p>
+      <ul>
+        <li>Opening one shows it read-only, with <span class="ui">Open in library</span> to jump to it in the store. Edit it there; the change reaches every coworker using it.</li>
+        <li>The coworker itself can't change a company skill either. Its edits would be overwritten by the next revision, so the machine refuses them.</li>
+        <li>The <span class="ui">⋯</span> menu has <span class="ui">Open in library</span> and <span class="ui">Unlink</span>.</li>
+        <li>A skill linked but not yet on the machine shows as <span class="ui">not on this coworker yet</span>, with its state badge.</li>
+        <li>A skill folder that's no longer linked reads <span class="ui">Company skill, no longer linked</span> with a <span class="ui">Remove</span> button.</li>
+      </ul>
+    </section>
+
+    <section id="states">
+      <h2>Sync states</h2>
+      <p>The <span class="ui">Used by</span> tab of a skill shows one row per coworker with its state. A coworker's panel shows the same badges for skills that haven't landed.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Badge</th><th>Meaning</th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge b-ok">Synced r4</span></td><td>The coworker has the latest revision.</td><td>Nothing.</td></tr>
+            <tr><td><span class="badge b-warn">On r3</span></td><td>It has an older revision; the newer one hasn't landed yet.</td><td>Wait for the next catch-up, or click Sync now.</td></tr>
+            <tr><td><span class="badge b-off">Not synced yet</span></td><td>Just linked; the folder hasn't reached the machine.</td><td>Usually clears in seconds.</td></tr>
+            <tr><td><span class="badge b-off">Offline</span></td><td>The coworker's machine didn't answer.</td><td>It catches up once the machine is back.</td></tr>
+            <tr><td><span class="badge b-bad">Engine too old</span></td><td>The machine runs a version that can't take company skills.</td><td>Update the machine, then Sync now.</td></tr>
+            <tr><td><span class="badge b-bad">Sync failed</span></td><td>The machine refused the folder; the reason is shown on the row.</td><td>Fix the skill and save a new revision.</td></tr>
+            <tr><td><span class="badge b-off">Removing</span></td><td>Unlinked or deleted; the folder is being taken off the machine.</td><td>Finishes once the machine answers.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="delete">
+      <h2>Unlink and delete</h2>
+      <p><span class="ui">Unlink</span> takes a skill off one coworker, from its panel or from the skill's Used by tab. Nothing is lost: adding it again brings back the latest revision.</p>
+      <p><span class="ui">Delete</span> (admins, on the skill's page) removes the skill from the store and from every coworker. The confirmation lists the coworkers that lose it and marks the offline ones, which lose it once their machine is back. The button says how many: <span class="ui">Remove from 7 and delete</span>. This can't be undone.</p>
+    </section>
+
+    <section id="copies">
+      <h2>Copies and templates</h2>
+      <ul>
+        <li><span class="ui">Saving a coworker to the store</span> keeps its company skills as links, not as copies.</li>
+        <li><span class="ui">Duplicating a coworker</span> links the copy to the same skills.</li>
+        <li><span class="ui">Sharing, exporting or publishing a template</span> always leaves company skills out, so they never leave the workspace.</li>
+      </ul>
+    </section>
+
+    <section id="trouble">
+      <h2>Troubleshooting</h2>
+      <h3>Publish is disabled</h3>
+      <p>Hover or tap it for the reason: a missing name, a missing <span class="ui">When to use it</span>, an empty <code>SKILL.md</code> body, or a folder over 50 MB.</p>
+      <h3>"A skill with this name already exists"</h3>
+      <p>Names are unique per workspace, ignoring case. Rename it in Details.</p>
+      <h3>A script doesn't run on the coworker</h3>
+      <p>Check that its <span class="ui">Runnable</span> switch is on and that it starts with a shebang such as <code>#!/bin/sh</code>.</p>
+      <h3>"No Box you can manage"</h3>
+      <p>Building a coworker or adding a skill needs manage rights on a Box. Ask an admin.</p>
+      <h3>A coworker stays Offline</h3>
+      <p>Its machine is unreachable. The skill lands automatically when it comes back; check the coworker's machine status on the board.</p>
+    </section>
+
+    <section id="local">
+      <h2>Try it locally</h2>
+      <p>For developers on the <code>skill-library</code> branch. Run it against the local stack only, never production.</p>
+      <pre class="cmd">pnpm install
+pnpm db:start
+pnpm exec supabase migration up --local
+pnpm --filter @rerun/contracts build
+pnpm dev:ui:full        # UI on :3050, engine on :3000</pre>
+      <p>Open <code>http://localhost:3050</code>, sign in as an admin, and go to <span class="ui">My workspace → Coworkers Store → Skills</span>.</p>
+      <p class="note">Two things don't work out of the box. The 15-minute catch-up needs a Trigger.dev dev server; use <span class="ui">Sync now</span> instead. A coworker can only run a skill's script if the engine has a model key such as <code>OPENROUTER_API_KEY</code>.</p>
+      <p>On the machine, a company skill lives at <code>agents/&lt;agent-id&gt;/skills/lib-&lt;skill-id&gt;/</code> in the engine's data folder.</p>
+    </section>
+
+    <p class="foot">Design and plan: <code>docs/plans/2026-11-19-skill-library-design.md</code> and <code>docs/plans/2026-11-19-skill-library-implementation.md</code>.</p>
+  </main>
+</div>
+</body>
+</html>
